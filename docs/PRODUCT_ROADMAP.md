@@ -1,16 +1,23 @@
 # Kyro Product Roadmap
 
-**Status:** Phase 0 planning draft
-**Current authorization:** Phase 0 only. Phase 1 and later are planned, not started.
+**Status:** Revised for zero-infrastructure-cost, local-first development; Milestone 1 Go backend foundation implemented and audit corrective fixes verified
+**Current authorization:** Phase 0 planning is complete. Phase 1A is in progress for Milestone 1 only; Milestone 1 is verified, but Phase 1A is not complete, and Phase 1B and later phases are deferred and not authorized.
 
 ## Roadmap principles
 
 - Secure execution and a useful run loop come before account or sharing features.
-- Add infrastructure when measured need justifies it; begin with a modular Go control plane and separate isolated workers.
+- Keep local development at zero infrastructure cost: macOS only, no server rental or purchase, and no paid services.
+- Never execute untrusted code on the host or in plain Docker. Local development uses only a deterministic mock execution service with synthetic fixtures.
+- Firecracker and gVisor remain future evaluation candidates. No mock, container, or local subprocess path may be represented as secure execution.
+- Real execution is a hard gate: no public or real user-code execution before a dedicated Linux sandbox evaluation passes.
+- Add infrastructure when measured need and explicit owner authorization justify it; begin with a modular Go control plane and separate isolated workers.
 - Treat limits and service capacity as measurable operating decisions, not marketing claims.
 - Keep code persistence opt-in and separate from ephemeral execution.
+- Toolchain versions, resource limits, API contracts, retention/encryption policies, and design decisions remain provisional until their named approval gates.
 
 ## Phase 0 — Product, design, and security planning
+
+**Status:** Complete; revised for zero-infrastructure-cost, local-first development.
 
 **Objective:** agree on product scope, design system, workspace mockups, API/data contracts, and sandbox validation gates.
 
@@ -28,13 +35,38 @@
 
 **Testing/review:** cross-document consistency review; technical, product, security, accessibility, and licensing review.
 
-## Phase 1 — Secure execution proof
+## Phase 1A — Local mock-backed foundation
 
-**Objective:** prove the asynchronous execution boundary and operational lifecycle before scaling language or UI scope.
+**Status:** In progress. Milestone 1 (Go backend foundation) is implemented and audit corrective fixes are verified; Phase 1A is not complete and the mock execution service/API milestones remain pending; zero infrastructure cost.
 
-**Planned deliverables:** a Linux-only sandbox evaluation; decision record for Firecracker versus gVisor; control-plane/queue/worker vertical slice; one interpreted and one compiled language; resource accounting and cleanup.
+**Objective:** build and verify the execution contract, control plane, persistence, queue/outbox, event/SSE flow, cancellation, idempotency, quota logic, observability redaction, and mock execution service on macOS using synthetic fixtures only.
 
-**Dependencies:** Phase 0 approval, Linux worker availability, approved retention and initial limits.
+**Planned deliverables:** Go control-plane modules with a mock sandbox adapter; local PostgreSQL/Redis integration; deterministic mock execution service; state machine and lifecycle tests; SSE/event replay tests; session/CSRF/idempotency implementation with contract review during backend work; toolchain manifest schema with provisional pins; redaction and no-payload-logging tests.
+
+**Constraints:** no compiler/runtime execution, no host subprocess fallback, no plain Docker for code, no real user code, and no Linux security or performance claims.
+
+**Dependencies:** Phase 0 sign-off; local macOS tooling with local PostgreSQL/Redis; no Linux host required; API contract to be finalized during backend implementation; provisional toolchains and limits accepted as configuration.
+
+**Acceptance criteria:**
+
+- Mock execution lifecycle, duplicate delivery, idempotency, cancellation/timeout, quota/overload, and reconnect behaviors pass.
+- Source, stdin, and output never appear in logs, metrics, traces, or queue payloads.
+- Mock mode is explicitly dev/test-only and cannot become a production execution path.
+- No real sandbox security or performance claims are made from Phase 1A.
+
+**Testing:** Go unit/contract tests, local PostgreSQL/Redis integration tests, and mock end-to-end tests; no Linux integration claims in Phase 1A.
+
+**Gate:** requires explicit owner approval after Phase 1A review; does not authorize Phase 1B.
+
+## Phase 1B — Secure execution proof (Linux-gated; deferred)
+
+**Status:** Deferred; not authorized.
+
+**Objective:** evaluate Firecracker vs gVisor on dedicated Linux infrastructure, implement the real isolated worker/host-agent path, validate the security matrix and benchmarks, and select the runtime.
+
+**Planned deliverables:** a Linux-only sandbox evaluation; decision record for Firecracker versus gVisor; isolated worker/host-agent integration; one interpreted and one compiled language; resource accounting and cleanup; comparative benchmark evidence.
+
+**Dependencies:** Phase 1A completion; explicit owner authorization and Linux host access/budget; verified toolchain versions and artifact checksums; approved retention/encryption and resource-limit policies; no plain-Docker or host-execution fallback.
 
 **Acceptance criteria:**
 
@@ -44,32 +76,39 @@
 - Cancellation, timeout, worker crash, and output-limit paths terminate and clean up the execution boundary.
 - Sandbox selection is backed by compatibility, security, and performance evidence; no plain-Docker-only design is accepted.
 
-**Testing:** Linux integration tests, resource-limit tests, network-denial tests, lifecycle/failure tests, and documented runtime compatibility results.
+**Testing:** Linux-only sandbox, network-denial, hostile bounded resource, lifecycle/failure, cleanup, duplicate-delivery, and compile/runtime tests, with documented runtime compatibility results.
+
+**Gate:** no real user-code execution or production launch until this phase passes and the owner approves the runtime selection.
 
 ## Phase 2 — Public anonymous MVP workspace
 
+**Status:** Planned, not authorized.
+
 **Objective:** deliver the six-language edit/run/inspect experience with local drafts and strict anonymous abuse controls.
 
-**Planned deliverables:** approved React/TypeScript/Vite/Monaco workspace; Go API; PostgreSQL and Redis integration; all six language adapters; SSE updates; stdin, Run/Stop, diagnostics, output controls, settings, responsive layouts.
+**Planned deliverables:** approved React/TypeScript/Vite/Monaco workspace; Go API; PostgreSQL and Redis integration; all six language adapters; SSE updates; stdin, Run/Stop, diagnostics, output controls, settings, responsive layouts. Local frontend and end-to-end work against the mock execution service may proceed after the frontend design/licensing gate; real execution integration remains blocked by Phase 1B.
 
-**Dependencies:** Phase 1 execution contract and selected sandbox; approved design system and workspace mockups.
+**Dependencies:** Phase 1A execution contract and mock-compatible API; Phase 1B selected runtime for real execution integration; approved frontend design, light-theme/accessibility review, font/icon licensing, and workspace mockups; toolchain manifest; finalized API.
 
 **Acceptance criteria:**
 
 - All six language paths pass the matrix in [Compiler Engine](COMPILER_ENGINE.md).
 - Frontend uses language-neutral API types and displays only measured metrics.
 - Anonymous rate limits, quotas, queue backpressure, and retention are enforced.
-- Local macOS development uses a mock execution service; real submitted code is not executed on the developer host.
+- Local macOS development and mock-backed UI testing use only the deterministic mock execution service; no real submitted code is executed on the developer host.
+- Mock results are never presented as sandbox security evidence.
 
-**Testing:** unit, API/contract, integration, responsive/accessibility, and browser-based end-to-end testing against a mock runner and Linux sandbox.
+**Testing:** unit, API/contract, integration, responsive/accessibility, and browser-based end-to-end testing against a mock runner; Linux integration suites only after Phase 1B.
 
 ## Phase 3 — Launch readiness
+
+**Status:** Deferred; not authorized.
 
 **Objective:** validate the public service against an agreed threat model, launch profile, and operating budget.
 
 **Planned deliverables:** production runbooks, alerts, rate/abuse controls, deployment and rollback process, retention automation, sandbox review, support and incident procedures.
 
-**Dependencies:** launch concurrency/region/budget decisions and a selected production sandbox.
+**Dependencies:** Phase 1B runtime selection and completed execution proof; launch concurrency/region/budget decisions; operating owner; explicit infrastructure authorization (none is provisioned under the zero-cost local approach).
 
 **Acceptance criteria:**
 
@@ -104,6 +143,7 @@
 |---|---:|---:|
 | Six supported languages, templates, syntax highlighting | Yes | More versions later |
 | Run/Stop, pre-run stdin, output/errors/status | Yes | Live stdin later |
+| Real execution of untrusted code | No during local mock development | Requires Phase 1B gate and Phase 3 launch readiness |
 | Code formatting | Only validated formatters | Expand coverage |
 | Theme and editor settings | Yes, local | Sync later if approved |
 | Local draft persistence | Yes | Cloud save/load later |
