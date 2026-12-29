@@ -132,9 +132,9 @@ Every phase is independently reviewable and ends at its exit gate. M3.1 is headl
 
 **M3.0 — Design and licensing gate**
 - **Entry:** Current design, UX, and architecture documents.
-- **Deliverables:** final dark/light tokens including semantic and focus colors with WCAG 2.2 AA contrast evidence; verified typography and font license/hosting decision; icon source/license/attribution decision or explicit no-icons decision; mockup sign-off; local-draft disclosure and clear-drafts interaction.
-- **Acceptance:** licenses verified, contrast and component states reviewed, and owner approval recorded in the repository.
-- **Exit gate:** explicit M3.0 approval. Hard prerequisite for all visual implementation (M3.2–M3.4). It does not block non-visual M3.1 work after Milestone 3 authorization.
+- **Deliverables:** complete design/licensing package in `docs/DESIGN_SYSTEM.md`: final dark/light monochrome tokens including functional/focus colors and reproducible WCAG 2.2 AA contrast calculations from actual token values; typography/font hosting decision with exact release files and OFL/Reserved Font Name requirements; exact Solar Linear SVG asset inventory with asset-specific license/modification evidence and attribution; mandatory monochrome syntax-readability validation protocol with representative six-language samples; responsive/real-browser validation criteria; mockup sign-off; local-draft disclosure and clear-drafts interaction.
+- **Acceptance:** font/icon licenses and modification statements verified against exact assets; contrast method and thresholds defined; component states, validation protocols, and local-draft UX reviewed; owner approval recorded in the repository.
+- **Exit gate:** explicit M3.0 approval. Hard prerequisite for all visual implementation (M3.2–M3.4). It does not block non-visual M3.1 work after Milestone 3 authorization. Final Monaco syntax tokens (and any permitted semantic syntax hues) are not locked until the M3.3 readability gate and contrast checks pass and are reviewed.
 
 **M3.1 — Headless frontend foundation**
 - **Entry:** Milestone 3 authorized and frontend dependency footprint approved; no visual approval required.
@@ -145,14 +145,14 @@ Every phase is independently reviewable and ends at its exit gate. M3.1 is headl
 **M3.2 — Visual system and accessible shell**
 - **Entry:** M3.0 and M3.1 accepted.
 - **Deliverables:** approved tokens/themes/typography/icons and accessible primitives; app shell per mockups with top bar, desktop resizable split, compact/mobile single-column navigation, status strip, and empty Input/Output states; system-preference theme initialization, explicit local theme choice, reduced-motion support, and error boundary.
-- **Acceptance:** visual review against M3.0; keyboard, focus, dialog, tab, and splitter tests; responsive checks at 1280, 1024, 768, and 360 px; shell usable before Monaco loads.
+- **Acceptance:** visual review against M3.0; automated contrast regression test reads actual theme token values and verifies text, non-text boundaries, focus, status, and disabled pairs in both themes; keyboard, focus, dialog, tab, and splitter tests; responsive checks at 320, 360, 768, 1024, 1280, and 1440 px; shell usable before Monaco loads.
 - **Exit gate:** visual and accessibility review sign-off.
 
 **M3.3 — Editor, drafts, settings, and shortcuts**
 - **Entry:** M3.2 accepted and M3.1 `DraftStore` available.
-- **Deliverables:** lazy Monaco with distinct per-language models and starter templates for `c`, `cpp`, `python`, `java`, `rust`, and `javascript`; draft autosave/restore and privacy-aware status; clear-drafts flow; quota/corruption handling; theme, font size, word wrap, tab size, and shortcut-reference settings; `Ctrl/Cmd+Enter`, `Ctrl/Cmd+S`, and scoped `Escape` behavior.
-- **Acceptance:** language switching preserves models/drafts; reload restores saved drafts when storage works; storage failures leave editing usable in memory with explicit status; clearing is safe across open tabs; shortcuts preserve Monaco and dialog behavior; source never appears in console logs.
-- **Exit gate:** editor, privacy, persistence, and keyboard review.
+- **Deliverables:** lazy Monaco with distinct per-language models and starter templates for `c`, `cpp`, `python`, `java`, `rust`, and `javascript`; draft autosave/restore and privacy-aware status; clear-drafts flow; quota/corruption handling; theme, font size, word wrap, tab size, and shortcut-reference settings; workspace-scoped Run (`Ctrl/Cmd+Enter`), Stop (`Ctrl/Cmd+Shift+Enter`), and save (`Ctrl/Cmd+S`); Escape reserved for dialog/menu dismissal and editor behavior.
+- **Acceptance:** language switching preserves models/drafts; reload restores saved drafts when storage works; storage failures leave editing usable in memory with explicit status; clearing is safe across open tabs; shortcuts do not override Monaco’s native `Ctrl/Cmd+Enter`/`Ctrl/Cmd+Shift+Enter` text-editing bindings; the mandatory six-language light/dark monochrome syntax-readability gate passes or approved controlled Monaco-only semantic hues are recorded, and syntax/selection/error contrast passes automated checks; real-browser validation covers Monaco selection/editing, IME, on-screen keyboard, Run/Stop accessibility, mock disclosure visibility, no horizontal overflow, and keyboard/screen-reader behavior at 320, 360, 768, 1024, and 1440 px; source never appears in console logs.
+- **Exit gate:** editor, privacy, persistence, syntax-readability, keyboard, and responsive validation review.
 
 **M3.4 — Mock execution vertical slice**
 - **Entry:** M3.1–M3.3 accepted; Milestone 2 Go API and PostgreSQL run locally in `local`/`test` mock mode.
@@ -162,8 +162,8 @@ Every phase is independently reviewable and ends at its exit gate. M3.1 is headl
 
 **M3.5 — Hardening and handoff**
 - **Entry:** M3.1–M3.4 accepted.
-- **Deliverables:** cross-browser session-coordination and draft tests; manual keyboard, focus, zoom, reduced-motion, contrast, and screen-reader smoke checks; local run instructions (Go API/PostgreSQL plus same-origin Vite proxy preserving `Origin`); documentation of privacy behavior, browser fallbacks, and limitations.
-- **Acceptance:** required cross-browser session-coordination and draft suites pass in Chromium, Firefox, and WebKit; existing Go tests/race/vet/build remain passing; no backend or migration changes; final independent review finds no open critical accessibility, security, or contract issue.
+- **Deliverables:** cross-browser session-coordination, draft, responsive, and real-device validation tests; manual keyboard, focus, zoom, reduced-motion, contrast, and screen-reader smoke checks; explicit evidence for mobile Monaco selection/editing, IME, on-screen keyboard, and mock disclosure visibility; local run instructions (Go API/PostgreSQL plus same-origin Vite proxy preserving `Origin`); documentation of privacy behavior, browser fallbacks, and limitations.
+- **Acceptance:** required cross-browser session-coordination, draft, responsive, and mobile-editing suites/checklists pass in Chromium, Firefox, and WebKit plus real-device IME/keyboard validation; screenshots alone are not accepted; existing Go tests/race/vet/build remain passing; no backend or migration changes; final independent review finds no open critical accessibility, security, or contract issue.
 - **Exit gate:** Milestone 3 accepted.
 
 #### Failure-isolated interfaces
@@ -223,6 +223,7 @@ Deliberately omitted: UI/CSS frameworks, component kits, routers, state/query li
 - Playwright Chromium, Firefox, and WebKit suites must cover concurrent-tab first bootstrap, established-session reuse, lock/lease release, and failures.
 - Force the IndexedDB lease path and verify it runs even where Web Locks exists, in addition to exercising native Web Locks. Exercise simultaneous initial bootstraps in multiple pages of one browser context/origin, lease expiry after an interrupted holder, conditional release, and the final fail-closed path when coordination is unavailable.
 - Cover draft persistence, clear-drafts generation checks across tabs, and mock Run/Stop/polling at the agreed viewport sizes. Full functional suites may remain Chromium-first, but cross-browser tests for these coordination and fallback paths are required before M3.5 acceptance.
+- Real-browser validation at 320, 360, 768, 1024, 1280, and 1440 px must exercise Monaco editing/selection, IME composition, on-screen keyboard behavior, Run/Stop access, status/mock-only disclosure visibility, no horizontal page overflow, and keyboard/screen-reader behavior. Screenshots alone are not sufficient; M3.5 records device/browser, steps, results, and resolved defects.
 
 #### Milestone 3 owner approvals and gates
 
@@ -267,7 +268,7 @@ Potential accounts, cloud save/load, sharing, history, cross-tab live editing an
 5. Source, output, session, metadata, backup retention, and encryption/key-management details — Milestone 2 approved 30-day session/job metadata retention and no source/stdin/output persistence; future real-execution output retention/encryption and backup policy still require approval before any real user data or launch.
 6. Deployment provider, regions, Linux worker architecture, operating owner, and budget — deferred; required before Phase 1B or launch.
 7. Launch concurrency, SLOs, and budget — deferred.
-8. Milestone 3 M3.0 design/licensing package — final tokens including semantic/focus colors and contrast evidence, light/dark review, typography/font hosting and licensing, icon licensing/attribution, mockup sign-off, and local-draft disclosure/clear-drafts UX. This is a hard prerequisite for visual implementation and requires owner approval.
+8. Milestone 3 M3.0 design/licensing package — final tokens including semantic/focus colors and reproducible contrast evidence, light/dark review, typography/font hosting and exact-release licensing, exact Solar asset/licensing/attribution evidence, syntax-readability validation gate, responsive/real-browser acceptance criteria, mockup sign-off, and local-draft disclosure/clear-drafts UX. This is a hard prerequisite for visual implementation and requires owner approval.
 9. Final API contract approval — deferred to backend implementation phase.
 10. Phase 1B authorization and Linux host access — pending future owner decision.
 11. Milestone 3 implementation authorization and frontend dependency footprint — pending explicit owner approval; documented planning does not authorize implementation.

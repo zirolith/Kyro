@@ -126,8 +126,9 @@ The mobile Run action stays visible when practical, but must not cover editor co
 
 ## 6. Keyboard and settings flows
 
-- `Ctrl/Cmd+Enter`: run the active program.
-- `Escape`: stop only if Kyro has an active execution and focus is not inside a dialog/editor interaction where Escape has another expected meaning.
+- `Ctrl/Cmd+Enter`: run the active program when focus is in workspace chrome outside the Monaco editor; inside Monaco, preserve the editor’s native text-editing binding.
+- `Ctrl/Cmd+Shift+Enter`: dedicated Stop shortcut when focus is in workspace chrome outside the Monaco editor; inside Monaco, preserve the editor’s native text-editing binding.
+- `Escape`: conventional dialog/menu dismissal and editor behavior only; never stops an execution.
 - `Ctrl/Cmd+S`: persist the local draft and suppress the browser Save Page action while the workspace is active.
 - Shortcut reference lists all bindings and platform-specific modifier names.
 - Settings popover/dialog includes theme, editor font size, word wrap, tab size, and shortcut reference. Avoid adding unapproved options.
