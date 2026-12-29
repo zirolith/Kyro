@@ -1,7 +1,7 @@
 # Kyro Implementation Plan
 
-**Status:** Phase 0 complete; Phase 1A in progress (Milestone 1 foundation and Milestone 2 anonymous-session/mock-job control plane implemented and tested; Phase 1A not complete); Phase 1A/1B plan revised for zero-infrastructure-cost, local-first development
-**Authorization:** Phase 1A Milestone 1 and Milestone 2 implemented with corrective/review work; Phase 1A is not complete, and later milestones/Phase 1B require separate explicit owner approval
+**Status:** Phase 0 complete; Phase 1A in progress (Milestone 1 foundation and Milestone 2 anonymous-session/mock-job control plane implemented and tested; Phase 1A not complete); Milestone 3 frontend-foundation plan documented and approved in principle, not implemented; Phase 1A/1B plan revised for zero-infrastructure-cost, local-first development
+**Authorization:** Phase 1A Milestone 1 and Milestone 2 implemented with corrective/review work; Milestone 3 is planning-only and not authorized for implementation; Phase 1A is not complete, and later milestones/Phase 1B require separate explicit owner approval
 **This document plans work; it does not authorize implementation**
 
 ## 1. Phase 0 scope
@@ -96,6 +96,138 @@ Milestone 2 status: metadata-only mock job control plane implemented — anonymo
 
 **Gate:** requires explicit owner approval after Phase 1A and the frontend design/licensing review; real execution integration requires the Phase 1B gate.
 
+### Milestone 3 — Frontend foundation (planned, not authorized)
+
+**Status:** Architecture, scope boundaries, security constraints, and phased delivery approved in principle. Planning documentation is complete; frontend implementation, dependency installation, and backend changes are not authorized. Implementation begins only after explicit owner authorization and the M3.0 design/licensing gate.
+
+**Objective:** establish a tested, accessible frontend foundation and an honest mock-metadata control-plane slice using only the implemented Milestone 2 API. Milestone 3 does not complete Phase 2, deliver real execution, add SSE/results, or relax any Phase 1B or launch gate.
+
+#### Required scope
+
+- An accessible, responsive workspace shell implementing the approved visual system.
+- Lazily loaded Monaco supporting the six verified language IDs, per-language models, original starter templates, local source drafts, settings, and documented shortcuts.
+- A strict, contract-validated same-origin API and anonymous-session client.
+- A narrow mock-metadata Run/Stop slice against the existing Go API, clearly labeled as mock execution, with no fabricated output, diagnostics, exit codes, or metrics.
+
+**Explicitly out of scope:** backend or migration changes; `/v1/languages`; SSE; real execution; output, diagnostics, or measured metrics; formatting; accounts, history, sharing, live stdin, analytics, and production deployment. Multiple tabs are supported only for session-bootstrap coordination and draft-clear safety; cross-tab live editing and draft synchronization remain excluded.
+
+**Optional enhancements (not gates):** local stdin persistence, resuming an active execution after reload, cross-tab live draft synchronization, per-language draft clearing, session-revocation UI, multiple simultaneous runs, and formatting. Any of these requires separate approval.
+
+#### Verified Milestone 2 API boundary
+
+The frontend contract is limited to behavior verified in `internal/httpapi`, `internal/execution`, and `internal/session`:
+
+- `POST /v1/session` requires an exact configured `Origin` and an empty body; returns only `csrf_token` and `expires_at`; sets HttpOnly session and CSRF cookies; reuses valid sessions and repairs invalid cookie pairs. It requires no CSRF header.
+- `POST /v1/executions` requires exact `Origin`, session cookie, a single matching `X-Kyro-CSRF`, one `Idempotency-Key` of 1–128 printable ASCII characters, and `Content-Type: application/json` with optional UTF-8 charset. Its strict JSON body accepts only `language`, non-empty `source`, and optional string `stdin`. UTF-8 limits are 256 KiB source, 64 KiB stdin, and 2 MiB encoded body. It returns `202` for a new mock job and `200` with `Idempotency-Replayed: true` for an exact replay.
+- `GET /v1/executions/{id}` requires the session cookie and returns metadata; foreign, nonexistent, or inaccessible jobs return the same `404 not_found`.
+- `DELETE /v1/executions/{id}` requires `Origin`, session, matching CSRF cookie/header, and an empty body; returns `202` when the result is `cancel_requested`, otherwise `200` with current metadata. No idempotency header is required.
+- Job metadata contains `id`, `status`, `phase`, `language`, `mock_profile`, `execution_mode`, `created_at`, `updated_at`, `expires_at`, and `status_url`, plus optional `started_at`, `finished_at`, and `cancel_requested_at`. `execution_mode` is always `mock`; statuses are `queued`, `mock_processing`, `cancel_requested`, `completed`, `cancelled`, and `infrastructure_failed`; phases are `queue`, `mock_processing`, and `cleanup`. No source, stdin, output, diagnostics, or result fields exist.
+- Error responses use `{"error":{"code","message","request_id","fields"?}}`, with verified codes `invalid_request`, `unauthorized`, `origin_not_allowed`, `csrf_invalid`, `not_found`, `idempotency_conflict`, `payload_too_large`, `unsupported_media_type`, `session_concurrency_limit`, `internal_error`, `mock_capacity_exhausted`, and `service_unavailable`.
+- JSON responses use `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, and JSON content type; every request receives `X-Request-ID`. No `Retry-After` header is implemented. `/v1/languages`, SSE, output, and diagnostics are absent and must not be called or simulated.
+- `DELETE /v1/session` exists but has no Milestone 3 UI. Requests remain same-origin; no CORS or proxy behavior may weaken the exact Origin/session/CSRF contract.
+
+#### Milestone 3 work phases
+
+Every phase is independently reviewable and ends at its exit gate. M3.1 is headless; no visual implementation may begin before M3.0 approval.
+
+**M3.0 — Design and licensing gate**
+- **Entry:** Current design, UX, and architecture documents.
+- **Deliverables:** final dark/light tokens including semantic and focus colors with WCAG 2.2 AA contrast evidence; verified typography and font license/hosting decision; icon source/license/attribution decision or explicit no-icons decision; mockup sign-off; local-draft disclosure and clear-drafts interaction.
+- **Acceptance:** licenses verified, contrast and component states reviewed, and owner approval recorded in the repository.
+- **Exit gate:** explicit M3.0 approval. Hard prerequisite for all visual implementation (M3.2–M3.4). It does not block non-visual M3.1 work after Milestone 3 authorization.
+
+**M3.1 — Headless frontend foundation**
+- **Entry:** Milestone 3 authorized and frontend dependency footprint approved; no visual approval required.
+- **Deliverables:** `web/` npm project with strict TypeScript and build/test/lint checks; hand-written contract types, runtime response validation, same-origin transport, and error mapping; failure-isolated `SessionCoordinator` and `DraftStore` interfaces with implementations; bounded polling controller; cross-tab and storage tests. No styled product UI, fonts, icons, or visual assets.
+- **Acceptance:** unit and contract tests verify exact headers/body/response handling; browser tests prove cross-tab bootstrap serialization and storage failure behavior; no source, stdin, cookies, CSRF values, or idempotency keys leak into logs or unintended storage.
+- **Exit gate:** review of headless modules, interfaces, and tests.
+
+**M3.2 — Visual system and accessible shell**
+- **Entry:** M3.0 and M3.1 accepted.
+- **Deliverables:** approved tokens/themes/typography/icons and accessible primitives; app shell per mockups with top bar, desktop resizable split, compact/mobile single-column navigation, status strip, and empty Input/Output states; system-preference theme initialization, explicit local theme choice, reduced-motion support, and error boundary.
+- **Acceptance:** visual review against M3.0; keyboard, focus, dialog, tab, and splitter tests; responsive checks at 1280, 1024, 768, and 360 px; shell usable before Monaco loads.
+- **Exit gate:** visual and accessibility review sign-off.
+
+**M3.3 — Editor, drafts, settings, and shortcuts**
+- **Entry:** M3.2 accepted and M3.1 `DraftStore` available.
+- **Deliverables:** lazy Monaco with distinct per-language models and starter templates for `c`, `cpp`, `python`, `java`, `rust`, and `javascript`; draft autosave/restore and privacy-aware status; clear-drafts flow; quota/corruption handling; theme, font size, word wrap, tab size, and shortcut-reference settings; `Ctrl/Cmd+Enter`, `Ctrl/Cmd+S`, and scoped `Escape` behavior.
+- **Acceptance:** language switching preserves models/drafts; reload restores saved drafts when storage works; storage failures leave editing usable in memory with explicit status; clearing is safe across open tabs; shortcuts preserve Monaco and dialog behavior; source never appears in console logs.
+- **Exit gate:** editor, privacy, persistence, and keyboard review.
+
+**M3.4 — Mock execution vertical slice**
+- **Entry:** M3.1–M3.3 accepted; Milestone 2 Go API and PostgreSQL run locally in `local`/`test` mock mode.
+- **Deliverables:** Run/Stop controls using the verified metadata endpoints; explicit mock-mode identification and unavailable-output state; immutable-submission idempotency; cross-tab session coordination; bounded metadata polling; safe error, limit, replay, and ambiguous-outcome handling.
+- **Acceptance:** Playwright tests against the real Go API and PostgreSQL cover bootstrap, concurrent tabs, submit/replay/conflict, Stop/cancellation states, expiry/CSRF recovery, polling stop/backoff, and absence of fake results. Reload never automatically resubmits and does not claim a run was cancelled, completed, or recovered.
+- **Exit gate:** integration and browser-test review.
+
+**M3.5 — Hardening and handoff**
+- **Entry:** M3.1–M3.4 accepted.
+- **Deliverables:** cross-browser session-coordination and draft tests; manual keyboard, focus, zoom, reduced-motion, contrast, and screen-reader smoke checks; local run instructions (Go API/PostgreSQL plus same-origin Vite proxy preserving `Origin`); documentation of privacy behavior, browser fallbacks, and limitations.
+- **Acceptance:** required cross-browser session-coordination and draft suites pass in Chromium, Firefox, and WebKit; existing Go tests/race/vet/build remain passing; no backend or migration changes; final independent review finds no open critical accessibility, security, or contract issue.
+- **Exit gate:** Milestone 3 accepted.
+
+#### Failure-isolated interfaces
+
+- **`DraftStore`:** small load/save/clear boundary owned by the workspace layer. It returns explicit outcomes such as saved, unavailable, quota exceeded, corrupt record, and cleared elsewhere instead of leaking IndexedDB exceptions. Storage loss degrades to memory-only drafts with visible status and never blocks editing, rendering, or Monaco models.
+- **`SessionCoordinator`:** small ensure/invalidate/recover boundary owned by the API/session layer. It serializes bootstrap, holds the CSRF token in memory, and returns explicit ready, coordination-unavailable, timeout, or server/contract-error outcomes. Coordinator failure disables session-dependent actions with an actionable message; it cannot break the editor, drafts, or shell.
+- The IndexedDB and Web Locks/lease implementations stay private behind these interfaces so alternative/fallback implementations and tests do not spread storage or lock details through UI code.
+
+#### Cross-tab session coordination
+
+- Use one in-tab single-flight promise plus an exclusive Web Locks lock (`kyro-session-bootstrap-v1`) as the primary mechanism. Each holder performs `POST /v1/session`, so later tabs see the first tab's HttpOnly cookies and reuse the same session; no token sharing or storage is needed.
+- Web Locks requires a secure context; verified browser support is Chrome/Edge 69+, Firefox 96+, and Safari 15.4+ (MDN browser-compat data). HTTPS and localhost/127.0.0.1 development qualify; non-secure LAN development falls back.
+- When Web Locks is unavailable, use an atomic IndexedDB lease with a random owner ID, 8-second expiry, 2-second conditional renewal, and conditional release. Acquisition retries every 150–500 ms with jitter for at most 10 seconds; bootstrap HTTP timeout is 6 seconds. Lease loss aborts/discards the in-flight response. Crashed tabs recover through lease expiry.
+- If neither Web Locks nor IndexedDB is usable, do not start a session and disable Run with an explicit explanation. No unserialized fallback is allowed. Editing and memory-only drafts remain available.
+- Coordination timeout/failure releases the lock/lease, leaves no token in memory, and sends no `/v1/executions` request. There is no automatic bootstrap retry loop. A lost response may leave cookies or an unused orphan session; the next explicit retry calls `POST /v1/session` again, which reuses cookies when present.
+- A `401 unauthorized` or `403 csrf_invalid` from a protected request may trigger at most one fresh bootstrap and one retry of that same user action; `origin_not_allowed` is not retried.
+
+#### Immutable submission and ambiguous-outcome retries
+
+- Each logical run creates one immutable in-memory submission snapshot containing a generated idempotency key and the exact `language`, `source`, and `stdin` values. Retries reserialize only from that snapshot: the same key and identical payload are mandatory.
+- The immutable submission snapshot (idempotency key and exact payload) is retained in memory for explicit retries while the page remains open. It is never persisted to `localStorage`, IndexedDB, or any other storage. On page reload or tab closure, the snapshot is discarded.
+- Reload must never automatically resubmit an ambiguous request or generate a replacement idempotency key for that previous logical run.
+- If a `POST /v1/executions` outcome is ambiguous (timeout, abort, lost connection, or response unreadable after sending), the client does not automatically create or submit a new job. Only an explicit retry of that same logical submission is allowed, reusing the key and payload so the server can replay or conflict.
+- A `401`/`403 csrf_invalid` happens before job submission and may be retried once after re-bootstrap using the same key and payload. A `409 idempotency_conflict` is surfaced and never silently retried with a new key. Any edit or new Run is an explicit new logical submission with a new key.
+- Keys, payloads, and result metadata are never logged or written to browser storage. The UI must not claim acceptance until the API returns job metadata.
+
+#### Local draft privacy and persistence
+
+- Source drafts are stored per language in plaintext IndexedDB; stdin is memory-only in Milestone 3. Preferences use `localStorage`. Session/CSRF tokens, idempotency keys, and active execution state are never stored.
+- Status copy distinguishes “Saved in this browser” from “Not saved in this browser”. Settings explain that drafts are unencrypted in this browser profile, unsynced, persist until cleared or removed by the browser, and that running sends source/stdin to the API for validation/fingerprinting and discard.
+- “Clear local drafts” uses confirmation, deletes all draft records and increments a store generation in one transaction, and resets the current workspace to templates. Other open tabs check the generation before writing; on mismatch they refuse to save, stop autosave for stale state, and warn without discarding in-memory text.
+- Quota/transaction failures and blocked or unavailable IndexedDB preserve in-memory editing, report unsaved status, and stop automatic retry until the next edit or explicit clear. Malformed records are handled without crashing; older schemas migrate transactionally; newer unknown versions are never overwritten. One draft per language, last-write-wins, with no history or live sync.
+
+#### Bounded mock-status polling
+
+- Poll only the mock metadata endpoint: first `GET` after 300 ms, delay grows by 1.5× to a 5-second cap with ±20% jitter, reset to 300 ms on an observed status change. Only one request is in flight; schedule after completion.
+- Per-request deadline is 5 seconds including body read. Abort on terminal status, unmount, new run, or observation cancellation.
+- Stop automatic polling after 5 minutes from submission, retaining the last confirmed state and offering explicit “Refresh status” that starts a new bounded window.
+- On network/timeout or unexpected transient server failures, keep the last confirmed state, show “Unable to refresh status”, and retry with 1-second exponential backoff capped at 10 seconds within the same overall window. Do not assume `Retry-After`.
+- `401` stops polling and reports that the session expired and the job is no longer accessible without bootstrapping for the old job. `404`, other 4xx, or invalid response shape stop automatic polling with a safe error.
+- Stop sends `DELETE` once. A `202` means stopping/cancel-requested and polling continues; a terminal `200` ends immediately. An ambiguous DELETE outcome never displays “cancelled” and may be explicitly retried because the server operation is idempotent.
+
+#### Proposed frontend dependencies
+
+Package versions are locked only during authorized implementation; none are approved for installation by this document. `web/` uses npm with the already-pinned Node 24.
+
+- Runtime: `react`, `react-dom` (documented framework); `monaco-editor` directly with lazy Vite workers (no wrapper/plugin).
+- Build/typecheck: `vite`, `@vitejs/plugin-react`, `typescript`, `@types/react`, `@types/react-dom`, `@types/node`.
+- Unit/component tests: `vitest`, `jsdom`, `@testing-library/react`, `@testing-library/dom`, `@testing-library/user-event`.
+- Browser/accessibility tests: `@playwright/test` (browser binaries installed separately during implementation), `@axe-core/playwright`.
+- Lint: `eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-react-hooks`, `globals`.
+
+Deliberately omitted: UI/CSS frameworks, component kits, routers, state/query libraries, schema libraries, Monaco wrappers/plugins, icon/font packages, MSW, and Prettier. Approved fonts/icons are vendored with notices instead of added as packages.
+
+#### Cross-browser verification
+
+- Playwright Chromium, Firefox, and WebKit suites must cover concurrent-tab first bootstrap, established-session reuse, lock/lease release, and failures.
+- Force the IndexedDB lease path and verify it runs even where Web Locks exists, in addition to exercising native Web Locks. Exercise simultaneous initial bootstraps in multiple pages of one browser context/origin, lease expiry after an interrupted holder, conditional release, and the final fail-closed path when coordination is unavailable.
+- Cover draft persistence, clear-drafts generation checks across tabs, and mock Run/Stop/polling at the agreed viewport sizes. Full functional suites may remain Chromium-first, but cross-browser tests for these coordination and fallback paths are required before M3.5 acceptance.
+
+#### Milestone 3 owner approvals and gates
+
+Two explicit owner decisions gate Milestone 3: (1) authorization of the bounded Milestone 3 scope and frontend dependency footprint, required before any implementation, and (2) approval of the M3.0 design/licensing package including draft privacy disclosure and clear-drafts UX, required before visual implementation. Polling timings, lock/lease choices, storage schema, directory name, package versions, and fallback mechanics are implementation details and do not require separate owner gates.
+
 ## 5. Phase 3 — planned, not authorized
 
 **Objective:** prepare the public service for an agreed launch profile.
@@ -108,7 +240,7 @@ Milestone 2 status: metadata-only mock job control plane implemented — anonymo
 
 ## 6. Phase 4+ — deferred
 
-Potential accounts, cloud save/load, sharing, history, multiple tabs, live stdin, language servers, or dependencies require separate product and security approval. No such work is part of this plan's current authorization.
+Potential accounts, cloud save/load, sharing, history, cross-tab live editing and draft synchronization, live stdin, language servers, or dependencies require separate product and security approval. No such work is part of this plan's current authorization.
 
 ## 7. Implementation standards
 
@@ -135,8 +267,9 @@ Potential accounts, cloud save/load, sharing, history, multiple tabs, live stdin
 5. Source, output, session, metadata, backup retention, and encryption/key-management details — Milestone 2 approved 30-day session/job metadata retention and no source/stdin/output persistence; future real-execution output retention/encryption and backup policy still require approval before any real user data or launch.
 6. Deployment provider, regions, Linux worker architecture, operating owner, and budget — deferred; required before Phase 1B or launch.
 7. Launch concurrency, SLOs, and budget — deferred.
-8. Final design review, light-theme/accessibility review, font/icon licensing, and Solar icon approval — deferred to frontend design phase.
+8. Milestone 3 M3.0 design/licensing package — final tokens including semantic/focus colors and contrast evidence, light/dark review, typography/font hosting and licensing, icon licensing/attribution, mockup sign-off, and local-draft disclosure/clear-drafts UX. This is a hard prerequisite for visual implementation and requires owner approval.
 9. Final API contract approval — deferred to backend implementation phase.
 10. Phase 1B authorization and Linux host access — pending future owner decision.
+11. Milestone 3 implementation authorization and frontend dependency footprint — pending explicit owner approval; documented planning does not authorize implementation.
 
-No Phase 1A implementation or later work begins until the owner explicitly approves it. Phase 1B additionally requires Linux infrastructure authorization and resolution of the relevant decisions above.
+No Phase 1A implementation or later work begins until the owner explicitly approves it. Milestone 3 implementation begins only after explicit scope/dependency authorization and, for visual work, M3.0 approval. Phase 1B additionally requires Linux infrastructure authorization and resolution of the relevant decisions above.
