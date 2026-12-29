@@ -140,9 +140,104 @@ Every phase is independently reviewable and ends at its exit gate. M3.1 is headl
 
 **M3.1 — Headless frontend foundation**
 - **Entry:** Milestone 3 authorized and frontend dependency footprint approved; no visual approval required.
-- **Deliverables:** `web/` npm project with strict TypeScript and build/test/lint checks; hand-written contract types, runtime response validation, same-origin transport, and error mapping; failure-isolated `SessionCoordinator` and `DraftStore` interfaces with implementations; bounded polling controller; cross-tab and storage tests. No styled product UI, fonts, icons, or visual assets.
-- **Acceptance:** unit and contract tests verify exact headers/body/response handling; browser tests prove cross-tab bootstrap serialization and storage failure behavior; no source, stdin, cookies, CSRF values, or idempotency keys leak into logs or unintended storage.
-- **Exit gate:** review of headless modules, interfaces, and tests.
+- **Deliverables:** `web/` npm project with strict TypeScript and build/test/lint checks; hand-written contract types, runtime response validation, same-origin transport, and error mapping; operation-specific session recovery in failure-isolated `SessionCoordinator`; `DraftStore` interface and IndexedDB implementation; bounded polling controller; cross-tab/storage tests; production bundle audit. No styled product UI, fonts, icons, or visual assets.
+- **Acceptance:** unit and contract tests verify exact headers/body/response handling and operation-specific 401/403 behavior; browser tests prove cross-tab bootstrap serialization and storage failure behavior across Chromium, Firefox, and WebKit; no source, stdin, cookies, CSRF values, or idempotency keys leak into logs or unintended storage; production build excludes all test harnesses, test-only dependencies, and development tooling.
+- **Exit gate:** review of headless modules, interfaces, tests, and production bundle audit.
+
+#### Proposed M3.1 implementation plan (not authorized)
+
+This is an implementation-ready proposal only. M3.1, dependency installation, and frontend implementation remain unauthorized until the owner gives separate explicit authorization and approves the dependency footprint.
+
+##### Proposed `web/` structure
+
+```text
+web/
+  package.json / package-lock.json        # exact pinned versions, Node 24
+  tsconfig.json / tsconfig.node.json
+  vite.config.ts                          # production app build only
+  vitest.config.ts
+  playwright.config.ts                    # test-only config; never imported by app
+  eslint.config.js
+  index.html                              # minimal app host; no product UI
+  src/
+    app/main.tsx                          # inert React mount seam only
+    shared/api/                           # contracts, decoders, errors, transport, clients
+    features/session/                     # coordinator, Web Locks, IndexedDB lease
+    features/workspace/drafts/            # DraftStore interface, records, IndexedDB impl
+    features/execution/                   # immutable submission snapshot, bounded poller
+  tests/
+    unit/                                 # Vitest tests and in-memory fakes
+    browser/                              # Playwright specs and test-only harness
+    support/                              # test-only API fixture, injected clocks/fakes
+  scripts/
+    audit-production-bundle.mjs           # Node built-ins only; post-build audit
+```
+
+Test harnesses and fixtures live under `web/tests/`, never under `web/src/`. Production `vite.config.ts` defines only `index.html` as the Rollup input and must not import test configs, harness files, or the test API fixture. Playwright uses its own test server/config path.
+
+##### Exact dependencies and versioning
+
+- **Runtime:** `react`, `react-dom` only. React is mounted in M3.1 for one narrow purpose: to prove the approved React/TypeScript/Vite toolchain end to end (JSX transform, `createRoot` mount/unmount, production build) and establish the inert application root where M3.2 will mount the real shell. `src/app/main.tsx` renders no product UI, tokens, CSS framework, assets, or Monaco; the test harness is separate and test-only.
+- **Development:** `vite`, `@vitejs/plugin-react`, `typescript`, `@types/react`, `@types/react-dom`, `@types/node`, `vitest`, `@playwright/test`, `eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-react-hooks`, `globals`.
+- **Deferred until their milestone:** `monaco-editor` (M3.3); `jsdom`, Testing Library packages, and `@axe-core/playwright` (M3.2/M3.3 UI tests). No schema library, MSW, fake-indexeddb, state/router/UI library, or font/icon package is added.
+- Record exact dependency versions in both `package.json` and `package-lock.json`, commit the lockfile, and verify a clean `npm ci`. Before installing, confirm the active `node --version` is Node 24.x matching `.mise.toml` (`node = "24"`), add the matching `engines` constraint, and record the compatibility check. Install browser binaries separately with Playwright during authorized implementation.
+
+##### API, session, and operation-specific recovery architecture
+
+- **Contracts/transport:** hand-written strict types and runtime decoders for the verified Milestone 2 session/execution shapes and error envelope; reject unknown/malformed fields; map errors to typed safe outcomes. Relative same-origin `/v1` requests, `credentials: "same-origin"`, `cache: "no-store"`, no manual cookie/Origin headers, per-request timeouts/abort covering body reads.
+- **`SessionCoordinator`:** holds CSRF only in memory; in-tab single-flight; exclusive Web Locks lock `kyro-session-bootstrap-v1`; IndexedDB lease fallback (dedicated DB, random owner, 8s TTL, 2s conditional renewal, conditional release, ≤10s acquisition, ≤6s bootstrap timeout, lease-loss abort); fail closed if neither mechanism works. Never share tokens between tabs or persist them.
+- **Operation-specific recovery policy:** recovery is decided per operation, never as a generic retry wrapper.
+  - **`403 csrf_invalid` on a state-changing operation** may trigger one controlled recovery bootstrap and one retry only when the existing session remains valid. The refreshed bootstrap result must match the active session identity already held (same derived CSRF token and expiry); if no prior session fingerprint exists or the result differs, treat it as a session change and do not retry. Reuse the exact original request and idempotency snapshot/key. A second failure stops.
+  - **`401 unauthorized` never triggers an automatic bootstrap or retry** of a submission or existing-job request under a new session. Return an explicit `session_expired`/reauthentication-required outcome. A later user-initiated Run after new bootstrap is a new logical submission with a new idempotency key.
+  - **Cancellation (`DELETE`) and ambiguous cancellation outcome:** may use the same-session `403 csrf_invalid` recovery once; it must not recover/retry after `401`. A network, timeout, or abort failure after cancellation dispatch returns an explicit ambiguous cancellation outcome. Do not automatically issue another `DELETE` request. When the existing session remains valid, permit an explicit `GET` of the same job to reconcile its confirmed server state. A `GET` `401` terminates observation and reports session expiration without bootstrapping a new session. Never report cancellation success without confirmed server metadata. Existing CSRF, idempotency, session, and API contracts are unchanged.
+  - **`GET /v1/executions/{id}`** has no CSRF-protected state change and never auto-recovers/replays. `401` is terminal for that observation.
+  - **Ambiguous submit outcome:** a network/timeout/abort failure after dispatch returns explicit `ambiguous`, retains the immutable in-memory snapshot (same key/payload), and never automatically creates a new submission. Explicit retry is allowed only with the same session/idempotency scope and identical serialized payload. If the session was lost/changed or safe replay cannot be established, return an explicit ambiguous outcome requiring user action; never bootstrap a new session and replay the same logical submission or generate a replacement key automatically. Snapshots are never persisted and disappear on reload/tab close.
+
+##### DraftStore and polling
+
+- **`DraftStore`:** explicit load/save/clear result unions (`found`, `not_found`, `corrupt`, `newer_schema`, `unavailable`; `saved`, `cleared_elsewhere`, `newer_schema`, `quota_exceeded`, `unavailable`; `cleared`, `unavailable`). IndexedDB stores source drafts per language plus a monotonic generation in one transaction; clear deletes drafts and increments generation; stale writes return `cleared_elsewhere` without writing; older schemas migrate transactionally, newer schemas are never overwritten, malformed records do not throw; blocked/quota/open failures map to typed outcomes. Only source drafts are stored; stdin/tokens/keys/active execution state are never persisted.
+- **`ExecutionPoller`:** first `GET` after 300ms; delay ×1.5 to 5s cap with ±20% jitter; reset to 300ms on status change; single in-flight request; 5s per-request timeout; stop on terminal status, unmount, new run, or explicit stop; 5-minute automatic window with explicit `refreshNow()` starting a new bounded window; transient network/timeout/5xx backoff 1s×2 capped at 10s within the window. `401` stops observation and reports session expired without bootstrapping or retrying the old job; `404`/other 4xx/contract failure stops safely. Poller uses the shared API client’s `GET` policy (`none` for 401 recovery) so behavior is consistent.
+
+##### Implementation sequence and tests
+
+1. **Workspace/tooling:** create `web/`, exact pinned dependencies/lockfile, strict TypeScript/Vite/Vitest/Playwright/ESLint configs, minimal inert React `main.tsx`, test-only harness separation, Node 24 verification. No visual UI.
+2. **API contracts/decoders:** exact types, strict response/error validation, unit tests for all verified shapes and invalid inputs.
+3. **Transport/execution client:** same-origin fetch, timeout/abort, submit/get/cancel, error mapping, immutable submission snapshot, ambiguous-outcome policy; unit tests for exact headers/body/status/replay/conflict and no auto resubmission.
+4. **SessionCoordinator + Web Locks:** in-memory single-flight, operation-specific recovery policy, Web Locks adapter; fake-clock unit tests.
+5. **IndexedDB lease fallback:** atomic lease/renewal/release, expiry takeover, lease-loss abort, fail-closed behavior; unit and browser tests.
+6. **DraftStore:** record schema/migration, generation-checked save/clear, IDB implementation and typed failures; unit/browser tests.
+7. **ExecutionPoller:** fake-clock unit tests for intervals/jitter/backoff/cancel/timeout/terminal/window/manual refresh/401 stop; shortened-timer browser test.
+8. **Cross-browser integration and bundle audit:** Chromium/Firefox/WebKit tests for Web Locks, forced IndexedDB fallback, concurrent tabs, lease expiry/release, draft clear safety, storage/privacy assertions; production build audit.
+
+**Required browser-test coverage:** Chromium, Firefox, and WebKit using a test-only same-origin M2 API fixture (validating Origin/cookies/CSRF/idempotency and contract statuses). Tests must cover concurrent first bootstrap, established-session reuse, forced IndexedDB fallback with Web Locks present, lease expiry/release, fail-closed when both mechanisms are unavailable, draft persistence/clear generation across tabs, unavailable/quota storage, 401 stop with no automatic recovery/retry, and no sensitive data in browser storage/logs. Fixture tests are not a substitute for M3.4 real Go API/PostgreSQL end-to-end tests.
+
+**Production bundle exclusion and audit requirement:** `npm run build` produces only the production app graph from `index.html`/`src/app/main.tsx`. A required post-build `scripts/audit-production-bundle.mjs` (Node built-ins only) must fail verification if the Vite manifest or emitted bundle includes any `tests/`, harness, fixture, or test-only module; references test/dev packages (`vitest`, `@playwright/test`, `jsdom`, Testing Library, `@axe-core`); or ships test-only control endpoints/markers. Source maps for test content are not emitted. The audit is part of the required verification command, and its result is reviewed at the M3.1 exit gate.
+
+**Local verification commands (for authorized implementation later):**
+
+```sh
+cd web
+node --version                       # must match .mise.toml Node 24.x
+npm ci
+npm run typecheck
+npm run lint
+npm run test:unit
+npm run build
+npm run audit:bundle
+npx playwright install chromium firefox webkit   # once per environment
+npm run test:browser
+cd ..
+go test ./... -count=1
+git diff --check
+```
+
+**M3.1 exit criteria:**
+
+- The headless `web/` workspace, modules, interfaces, tests, lockfile, and bundle audit are reviewed and accepted.
+- Strict TypeScript, lint, unit tests, build, production bundle audit, and Chromium/Firefox/WebKit browser suites pass.
+- Operation-specific recovery tests prove `403 csrf_invalid` allows at most one same-session recovery/retry with identical key/payload, while `401` never auto-bootstraps/retries submissions or old-job polling; ambiguous writes remain explicit and in-memory only.
+- No product UI, design implementation, Monaco, SSE/WebSockets, real execution, backend/migration changes, or unapproved dependencies are introduced.
+- M3.1 authorization and dependency footprint are explicitly approved by the owner before any implementation begins.
 
 **M3.2 — Visual system and accessible shell**
 - **Entry:** M3.0 and M3.1 accepted.
