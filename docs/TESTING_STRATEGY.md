@@ -1,8 +1,8 @@
 # Kyro Testing Strategy
 
-**Status:** Phase 0 strategy
-**Current state:** no application exists; tests are planned, not created
-**Execution test environment:** dedicated isolated Linux worker; local macOS uses a mock runner
+**Status:** Phase 0 strategy updated after Milestone 2
+**Current state:** Milestone 1/2 Go backend and PostgreSQL/mock control-plane tests exist and run; frontend/real sandbox suites remain future work
+**Execution test environment:** dedicated isolated Linux worker for future real execution; local macOS/Milestone 2 uses only a metadata-only mock lifecycle with no code execution
 
 ## 1. Quality principles
 
@@ -38,13 +38,11 @@ Use known-good fixtures independently from implementation logic. Do not assert p
 
 ## 3. Integration and contract tests
 
-- PostgreSQL migrations, transactions, and constraints.
-- Execution creation plus transactional outbox dispatch.
-- Asynq duplicate delivery, retry classification, and worker crash recovery.
-- Redis event reconnect/expiry behavior.
-- API/OpenAPI contract compatibility and generated client types, if generation is selected.
-- Session ownership, CSRF/Origin handling, idempotency, quotas, body limits.
-- Sandbox client/host-agent protocol with invalid IDs, unknown toolchains, and rejected arguments.
+- PostgreSQL migrations, transactions, constraints, bounded cleanup and restricted-role DML/no-DDL permissions (implemented for Milestone 2).
+- Milestone 2 session ownership, exact Origin, CSRF derivation/header/cookie checks, strict body/input validation, HMAC idempotency replay/conflict, active-status concurrency, cancellation/completion races, startup recovery and shutdown reconciliation (implemented).
+- Milestone 2 HTTP end-to-end flow against real PostgreSQL with cookie jar, metadata-only mock responses and no source/stdin/log leakage (implemented).
+- Future: execution creation plus transactional outbox dispatch; Asynq duplicate delivery/retry/worker crash recovery; Redis event reconnect/expiry; SSE contract tests; sandbox protocol validation. These are not part of Milestone 2.
+- API/OpenAPI contract compatibility and generated client types, if generation is selected for later milestones.
 
 ## 4. Language integration matrix
 

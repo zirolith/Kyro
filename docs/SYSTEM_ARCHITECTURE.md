@@ -1,7 +1,8 @@
 # Kyro System Architecture
 
-**Status:** Phase 0 architecture proposal
+**Status:** Phase 0 architecture proposal plus Milestone 2 metadata-only local control plane implemented
 **Confirmed boundary:** code never runs in the API process or directly on the host
+**Milestone 2 boundary:** single Go API process, PostgreSQL session/job metadata, bounded metadata-only mock lifecycle; no Redis, queue/outbox, SSE, worker or real execution exists in this milestone
 **Unresolved:** production sandbox choice (Firecracker vs gVisor), exact toolchain releases, deployment provider, launch SLO/capacity
 
 ## 1. Architecture overview

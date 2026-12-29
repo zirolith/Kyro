@@ -1,7 +1,7 @@
 # Kyro Product Roadmap
 
-**Status:** Revised for zero-infrastructure-cost, local-first development; Milestone 1 Go backend foundation implemented and audit corrective fixes verified
-**Current authorization:** Phase 0 planning is complete. Phase 1A is in progress for Milestone 1 only; Milestone 1 is verified, but Phase 1A is not complete, and Phase 1B and later phases are deferred and not authorized.
+**Status:** Revised for zero-infrastructure-cost, local-first development; Milestone 1 Go backend foundation and Milestone 2 session/mock-job control plane implemented and tested
+**Current authorization:** Phase 0 planning is complete. Phase 1A is in progress for Milestones 1–2 only; both are verified, but Phase 1A is not complete, and later milestones/Phase 1B and later phases are deferred and not authorized.
 
 ## Roadmap principles
 
@@ -37,7 +37,7 @@
 
 ## Phase 1A — Local mock-backed foundation
 
-**Status:** In progress. Milestone 1 (Go backend foundation) is implemented and audit corrective fixes are verified; Phase 1A is not complete and the mock execution service/API milestones remain pending; zero infrastructure cost.
+**Status:** In progress. Milestones 1 (Go backend foundation) and 2 (anonymous sessions, strict API validation/CSRF/Origin, PostgreSQL metadata-only mock jobs, bounded lifecycle/cleanup) are implemented and tested; Phase 1A is not complete and real execution, queues/outbox, SSE event delivery, quotas and remaining Phase 1A work remain pending; zero infrastructure cost.
 
 **Objective:** build and verify the execution contract, control plane, persistence, queue/outbox, event/SSE flow, cancellation, idempotency, quota logic, observability redaction, and mock execution service on macOS using synthetic fixtures only.
 

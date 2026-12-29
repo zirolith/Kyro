@@ -1,6 +1,6 @@
 # Kyro Security Architecture
 
-**Status:** Phase 0 threat-model draft
+**Status:** Phase 0 threat model plus Milestone 2 metadata-only control-plane controls implemented; real execution/sandbox remains deferred and unauthorized
 **Threat assumption:** submitted programs and all user-provided data are hostile
 **Sandbox decision:** unresolved; Firecracker and gVisor must be evaluated before production selection
 **Prohibition:** plain Docker alone is not an accepted security boundary for hostile multi-tenant code
@@ -13,6 +13,19 @@
 4. Outbound network access is disabled; internal and metadata endpoints are unreachable.
 5. Source/stdin/output are handled as sensitive user data with defined retention and no routine logging.
 6. Every run terminates and its sandbox is cleaned up on success, failure, timeout, cancellation, and worker loss.
+
+## 1a. Milestone 2 implemented controls (mock-only, no code execution)
+
+- An anonymous session is identified only by a 256-bit opaque `HttpOnly` cookie. PostgreSQL stores only its SHA-256 verifier. Sessions expire after 30 days absolute; revocation is immediate.
+- CSRF tokens are deterministically derived with HMAC-SHA-256 using the raw session token and session UUID; neither raw CSRF tokens nor CSRF hashes are stored. Established-session bootstrap is concurrency-safe and does not rotate valid tokens. Missing/mismatched/legacy cookies are repaired to the same derived token; rotation follows session replacement/revocation.
+- Cookies are `Path=/`, host-only, `HttpOnly`, `SameSite=Strict`, and their names/Secure flag follow the canonical public Origin scheme. HTTP origins use `kyro_session_dev`/`kyro_csrf_dev` without `Secure`; HTTPS origins use `__Host-kyro_session`/`__Host-kyro_csrf` with `Secure`. Invalid origins and production configuration are rejected while only mock execution exists. Bootstrap explicitly clears duplicate/malformed cookie sets before replacing them.
+- All unsafe `/v1` routes require exact configured Origin plus CSRF header/cookie/server-token agreement. Session ownership is enforced for job reads/cancellation; foreign and nonexistent IDs return the same not-found response.
+- JSON bodies are bounded before decode (2 MiB encoded; 256 KiB source and 64 KiB stdin decoded), strictly parsed, and rejected on duplicate keys, unknown fields, trailing values, explicit nulls and invalid UTF-8. Source/stdin are used only for validation and transient HMAC fingerprinting, never persisted/logged or passed to the mock driver.
+- Idempotency keys are session-bound HMACs; request fingerprints use stored-profile-aware HMACs. Replay/conflict is checked before capacity admission, including under the serialized session transaction.
+- Mock concurrency is bounded (4 global, 2 active per session; active statuses `queued`, `mock_processing`, `cancel_requested`) with nonblocking admission and exactly-once semaphore release. State transitions are conditional and terminal states immutable.
+- Startup recovery failure is fail-closed (no listener). Shutdown stops admission, cancels mock goroutines cooperatively, reconciles remaining jobs, and exits non-zero on database reconciliation failure.
+- Retention cleanup deletes expired jobs and jobs of revoked/expired sessions before sessions, bounded to 500 rows per transaction and 10 batches per pass. Logical expiry/revocation remains enforced during cleanup lag.
+- Runtime database credentials retain DML only on session/job tables plus read-only `schema_migrations`; the migration role remains separate and owns DDL. Logs remain fail-closed and exclude source/stdin/output, cookies/CSRF/idempotency secrets and raw database errors.
 
 ## 2. Assets
 
@@ -111,15 +124,20 @@ See [Compiler Engine](COMPILER_ENGINE.md) for candidate per-execution ceilings. 
 
 ## 7. Data protection and retention
 
-Proposed, not yet approved:
+Implemented in Milestone 2:
 
-- Source/stdin encrypted while queued/running and deleted on terminal state or queue expiry.
-- Event/output data bounded and retained briefly (proposal: one hour) for reconnect.
-- Operational metadata kept for limited retention (proposal: 30 days), without source/output.
-- No code or output in application logs, standard traces, or metrics.
+- Public API source/stdin are validated and discarded; no payload, output or event table exists and nothing is passed to the mock driver.
+- Job metadata and idempotency digests retain for at most 30 days from creation, capped at owning-session expiry. Sessions have a 30-day absolute lifetime; revocation immediately blocks access.
+- Cleanup runs at startup and hourly in bounded batches, deleting job rows before session rows and tolerating backlog. Backups/restore policy and public privacy notice remain future launch work.
+- No source, stdin, output, cookies, CSRF/idempotency secrets or raw database errors appear in application logs, traces, or metrics.
+
+Still proposed for future milestones (not approved/implemented):
+
+- Source/stdin encryption while queued/running and deletion on terminal state or queue expiry.
+- Bounded output event/result retention (proposal: one hour) and reconnect snapshots.
 - Cloud saves and execution history are excluded from MVP.
 
-Approve exact TTLs, encryption/key management, backups, deletion behavior, and privacy notice before production.
+Approve exact future TTLs, encryption/key management, backup deletion behavior, and privacy notice before real-user execution or public launch.
 
 ## 8. Sandbox validation matrix
 

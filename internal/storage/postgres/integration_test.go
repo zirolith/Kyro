@@ -140,26 +140,46 @@ func TestMigrateAppliesInitialSchemaAndIsIdempotent(t *testing.T) {
 		columns = append(columns, column)
 	}
 	sort.Strings(columns)
-	wantColumns := []string{"created_at", "expires_at", "id", "token_hash"}
+	wantColumns := []string{"created_at", "expires_at", "id", "revoked_at", "token_hash"}
 	if strings.Join(columns, ",") != strings.Join(wantColumns, ",") {
 		t.Errorf("columns = %v, want %v", columns, wantColumns)
 	}
 
-	var indexCount int
-	err = pool.QueryRow(ctx, "SELECT count(*) FROM pg_indexes WHERE schemaname = current_schema() AND tablename = 'anonymous_sessions' AND indexname = 'anonymous_sessions_expires_at_idx'").Scan(&indexCount)
-	if err != nil {
-		t.Fatalf("query index: %v", err)
+	for _, table := range []string{"anonymous_sessions", "execution_jobs"} {
+		var tableName string
+		if err := pool.QueryRow(ctx, "SELECT to_regclass($1)::text", table).Scan(&tableName); err != nil {
+			t.Fatalf("query table %s: %v", table, err)
+		}
+		if tableName == "" {
+			t.Errorf("table %s was not created", table)
+		}
 	}
-	if indexCount != 1 {
-		t.Errorf("anonymous_sessions_expires_at_idx count = %d, want 1", indexCount)
+
+	for _, index := range []string{
+		"anonymous_sessions_expires_at_id_idx",
+		"anonymous_sessions_revoked_at_id_idx",
+		"execution_jobs_expires_at_id_idx",
+		"execution_jobs_session_status_id_idx",
+	} {
+		var indexCount int
+		err = pool.QueryRow(ctx,
+			"SELECT count(*) FROM pg_indexes WHERE schemaname = current_schema() AND indexname = $1",
+			index,
+		).Scan(&indexCount)
+		if err != nil {
+			t.Fatalf("query index %s: %v", index, err)
+		}
+		if indexCount != 1 {
+			t.Errorf("%s count = %d, want 1", index, indexCount)
+		}
 	}
 
 	var count int
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM schema_migrations").Scan(&count); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if count != 1 {
-		t.Errorf("schema_migrations count = %d, want 1", count)
+	if count != 2 {
+		t.Errorf("schema_migrations count = %d, want 2", count)
 	}
 }
 

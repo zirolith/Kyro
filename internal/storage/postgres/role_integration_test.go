@@ -59,8 +59,11 @@ func TestRestrictedRuntimeRoleReadinessAndNoDDL(t *testing.T) {
 	if _, err := pool.Exec(ctx, "REVOKE CREATE ON SCHEMA "+schemaIdent+" FROM "+roleIdent); err != nil {
 		t.Fatalf("revoke schema create: %v", err)
 	}
-	if _, err := pool.Exec(ctx, "GRANT SELECT ON ALL TABLES IN SCHEMA "+schemaIdent+" TO "+roleIdent); err != nil {
-		t.Fatalf("grant select: %v", err)
+	if _, err := pool.Exec(ctx, "GRANT SELECT ON TABLE "+schemaIdent+".schema_migrations TO "+roleIdent); err != nil {
+		t.Fatalf("grant readiness select: %v", err)
+	}
+	if _, err := pool.Exec(ctx, "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "+schemaIdent+".anonymous_sessions, "+schemaIdent+".execution_jobs TO "+roleIdent); err != nil {
+		t.Fatalf("grant runtime DML: %v", err)
 	}
 
 	restrictedURL := *parsed
@@ -94,5 +97,17 @@ func TestRestrictedRuntimeRoleReadinessAndNoDDL(t *testing.T) {
 	}
 	if _, err := restrictedPool.Exec(ctx, "CREATE TABLE forbidden_runtime_table (id integer)"); err == nil {
 		t.Fatal("restricted runtime role created a table, want permission error")
+	}
+
+	// Runtime DML is limited to the session/job tables and remains usable.
+	now := time.Now().UTC()
+	if _, err := restrictedPool.Exec(ctx,
+		"INSERT INTO anonymous_sessions (id, token_hash, created_at, expires_at) VALUES ($1::uuid, $2, $3, $4)",
+		"00000000-0000-4000-8000-000000000099", []byte("restricted-role-hash"), now, now.Add(time.Hour),
+	); err != nil {
+		t.Fatalf("restricted runtime role cannot insert session: %v", err)
+	}
+	if _, err := restrictedPool.Exec(ctx, "DELETE FROM anonymous_sessions WHERE id = $1::uuid", "00000000-0000-4000-8000-000000000099"); err != nil {
+		t.Fatalf("restricted runtime role cannot delete session: %v", err)
 	}
 }

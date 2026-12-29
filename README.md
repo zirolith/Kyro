@@ -1,25 +1,29 @@
 # Kyro
 
-Kyro is a browser-based compiler workspace for C, C++, Python, Java, Rust, and JavaScript. The project is being built local-first with zero infrastructure spend: local macOS development uses PostgreSQL and, in later milestones, a deterministic mock execution service. No untrusted code is executed on the developer host.
+Kyro is a browser-based compiler workspace for C, C++, Python, Java, Rust, and JavaScript. The project is being built local-first with zero infrastructure spend: local macOS development uses PostgreSQL and a metadata-only mock execution lifecycle. No untrusted code is executed on the developer host or in the API process.
 
 See [`docs/`](docs/) for the product, architecture, security, API, and roadmap documents.
 
-## Backend status — Milestone 1
+## Backend status — Milestone 2
 
-Milestone 1 Go backend foundation is implemented with audit corrective fixes applied and verified; Phase 1A is **not complete**.
+Milestone 1 Go backend foundation and Milestone 2 anonymous-session/mock-job control plane are implemented; Phase 1A is **not complete**.
 
 Implemented:
 
 - Go modular backend under `cmd/kyro-api`, `cmd/kyro-migrate`, and `internal/`
-- Environment-based configuration with numeric TCP port and PostgreSQL URL validation
+- Environment-based configuration with numeric TCP port, canonical public origin, environment, and PostgreSQL URL validation
 - Structured, privacy-safe JSON/text logging with fail-closed approved-field filtering and message allowlist
 - Health endpoints: `GET /healthz` (liveness) and `GET /readyz` (PostgreSQL connectivity plus migration-state readiness)
 - PostgreSQL connection pool using `pgx/v5`, distinct application names (`kyro-api`/`kyro-migrate`), and sanitized startup errors
 - Separate one-shot migration command and transactional embedded migration runner
 - Forward-only migration policy with checksum validation, missing/out-of-order history rejection, advisory locking, and rollback on failure/cancellation
-- Initial migration: `anonymous_sessions` (per [`docs/DATABASE_DESIGN.md`](docs/DATABASE_DESIGN.md))
+- Anonymous session lifecycle with hash-only token persistence, deterministic CSRF derivation, exact Origin checks and explicit development/HTTPS cookie policies
+- Metadata-only execution job API under `/v1`, strict request validation and size limits, session-bound idempotency and ownership checks
+- Bounded mock-only job lifecycle (`queued → mock_processing → completed`, cancellation and failure reconciliation) with no source/stdin persistence
+- PostgreSQL session/job schema, constraints, indexes, bounded expiry/revocation cleanup, fail-closed startup recovery and graceful shutdown
+- Migrations: `000001_create_anonymous_sessions.sql` and `000002_sessions_jobs_retention.sql`
 
-Not included yet: frontend, execution API, mock execution service, Redis/queue, sessions/CSRF handlers, SSE endpoints, and any real or sandboxed code execution.
+Not included: frontend, real execution, compilers/interpreters/subprocesses, Redis/external queues, SSE/WebSockets, accounts, cloud profiles or snippets. Source and stdin are validated for the API contract and discarded; they are never stored or passed to the mock driver.
 
 ## Prerequisites
 
@@ -47,10 +51,13 @@ REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT CONNECT ON DATABASE kyro TO kyro_api;
 GRANT USAGE ON SCHEMA public TO kyro_api;
 GRANT SELECT ON TABLE schema_migrations TO kyro_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE anonymous_sessions, execution_jobs TO kyro_api;
 SQL
 
 export KYRO_DATABASE_URL="postgres://kyro_api@127.0.0.1:5432/kyro?sslmode=disable"
-export KYRO_HTTP_ADDR="127.0.0.1:8080"   # optional; default shown
+export KYRO_HTTP_ADDR="127.0.0.1:8080"          # optional; default shown
+export KYRO_PUBLIC_ORIGIN="http://127.0.0.1:8080" # optional; must match browser Origin exactly
+export KYRO_ENVIRONMENT="local"                # optional: local (default) or test
 
 go run ./cmd/kyro-api
 ```
@@ -76,7 +83,8 @@ Run `go run ./cmd/kyro-migrate` using `KYRO_MIGRATION_DATABASE_URL` for the migr
 
 ```sql
 GRANT SELECT ON TABLE schema_migrations TO kyro_api;
--- Future API tables: grant SELECT/INSERT/UPDATE/DELETE as needed; never CREATE/ownership.
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE anonymous_sessions, execution_jobs TO kyro_api;
+-- Never grant CREATE, schema ownership, or migration-role credentials to the API runtime role.
 ```
 
 The API logs a structured warning if its runtime role can create objects in the current schema (`has_schema_privilege(..., 'CREATE')`). **This warning is diagnostic only, not enforcement.** Production deployments must independently provision and verify a restricted runtime role; never reuse migration/owner credentials for `KYRO_DATABASE_URL`.
@@ -99,8 +107,22 @@ curl -s http://127.0.0.1:8080/readyz    # {"status":"ready"} when DB + migration
 | `KYRO_DATABASE_URL` | API runtime | — | PostgreSQL URL for the restricted API runtime role; never logged |
 | `KYRO_MIGRATION_DATABASE_URL` | `cmd/kyro-migrate` only | — | PostgreSQL URL for the migration role; never used by the API and never logged |
 | `KYRO_HTTP_ADDR` | No | `127.0.0.1:8080` | `host:port`; TCP port must be numeric 1–65535. The default binds loopback only. Setting an empty host (for example `:8080`) explicitly binds **all interfaces**; use only when intentional. |
+| `KYRO_PUBLIC_ORIGIN` | No | `http://127.0.0.1:8080` | Canonical `scheme://host[:port]` with no path/query/fragment. State-changing `/v1` requests require an exact `Origin` match. |
+| `KYRO_ENVIRONMENT` | No | `local` | `local` or `test`. `production` is rejected while only mock execution exists, enforcing fail-closed production configuration. |
 | `KYRO_LOG_LEVEL` | No | `info` | `debug`, `info`, `warn`, `error` |
 | `KYRO_LOG_FORMAT` | No | `json` | `json` or `text` |
+
+The API now verifies migration readiness before binding its listener and fails startup when recovery from a previous process cannot be committed. `/readyz` remains a read-only endpoint for runtime health checks.
+
+### Anonymous session and mock API
+
+- `POST /v1/session` creates or reuses an anonymous session. It requires an exact allowed Origin, sets `HttpOnly` session and CSRF cookies, and returns only the derived CSRF token and expiry. Cookie policy follows the canonical `KYRO_PUBLIC_ORIGIN` scheme: HTTP uses `kyro_session_dev`/`kyro_csrf_dev` without `Secure`; HTTPS uses `__Host-kyro_session`/`__Host-kyro_csrf` with `Secure`. Both use `SameSite=Strict`, `Path=/` and no `Domain`. Invalid origins, duplicate/malformed cookie sets and production configuration with mock-only execution are rejected or replaced fail-closed.
+- `DELETE /v1/session` revokes the session immediately, requests cancellation for its active jobs, and clears cookies after the transaction commits.
+- `POST /v1/executions` requires the session, exact Origin, CSRF header/cookie, `Idempotency-Key`, and strict JSON containing only `language`, `source`, and optional `stdin`. Source is validated and discarded; no source/stdin/output is stored or passed to the mock lifecycle.
+- `GET /v1/executions/{id}` and `DELETE /v1/executions/{id}` require session ownership. Foreign and nonexistent job IDs return the same not-found response.
+- Mock-mode jobs use metadata-only states: `queued`, `mock_processing`, `cancel_requested`, `completed`, `cancelled`, `infrastructure_failed`. Responses include `execution_mode: "mock"` and never claim that submitted code ran.
+
+Sessions expire after 30 days absolute; job metadata expires after at most 30 days or at session expiry, whichever is earlier. Cleanup runs at startup and hourly in bounded batches (500 rows, at most 10 batches per pass), deleting jobs before sessions. A cleanup backlog is retried later; logical expiry/revocation is enforced immediately.
 
 ### Logging field contract
 
@@ -118,7 +140,7 @@ Log messages are a finite, code-owned allowlist of constants in `internal/loggin
 
 ## Streaming and timeout note
 
-The current HTTP server uses global read/write timeouts (15 seconds) for the non-streaming health endpoints. SSE is not implemented in Milestone 1. Future streaming routes must use per-route deadlines through `http.ResponseController` rather than relying on the server-wide `WriteTimeout`; the request-logging response wrapper preserves `http.Flusher` and `Unwrap()` for that purpose.
+The current HTTP server uses global read/write timeouts (15 seconds) for the non-streaming health and `/v1` endpoints. SSE is not implemented in Milestone 2. Future streaming routes must use per-route deadlines through `http.ResponseController` rather than relying on the server-wide `WriteTimeout`; the request-logging response wrapper preserves `http.Flusher` and `Unwrap()` for that purpose.
 
 ## Testing
 
@@ -154,17 +176,21 @@ go build ./...
 ```text
 cmd/kyro-api/                  API process entrypoint
 cmd/kyro-migrate/              One-shot database migration command
-internal/config/               Environment configuration, validation, and redacted LogValue
+internal/config/               Environment, origin, and redacted configuration validation
+internal/execution/            Metadata-only job contract, fingerprinting and bounded mock lifecycle
+internal/httpapi/              HTTP routing, cookies, CSRF/Origin checks, validation and stable errors
 internal/logging/              Structured slog setup, fail-closed field filtering, message allowlist
-internal/httpapi/              HTTP routing, health/readiness, request logging
-internal/storage/postgres/     Pool lifecycle, readiness checks, privilege check, migration runner
+internal/secureid/             Random UUID/token generation and canonical UUID validation
+internal/session/              Anonymous session issuance, hashing and deterministic CSRF derivation
+internal/storage/postgres/     Pool lifecycle, readiness, repositories, cleanup, migration runner
 internal/storage/postgres/migrations/  Versioned SQL migrations
 ```
 
-## Milestone 1 decisions and limits
+## Milestone 2 decisions and limits
 
-- Direct dependency: `github.com/jackc/pgx/v5 v5.13.0` for PostgreSQL pooling/connectivity; no migration framework dependency (small embedded runner instead).
-- No Redis, queue, frontend, SSE, or execution engine is introduced in Milestone 1.
-- The API runtime role must not hold DDL privileges; migrations run only through `cmd/kyro-migrate` with `KYRO_MIGRATION_DATABASE_URL`. The DDL-capability warning is diagnostic, not enforcement.
-- Logging uses a fixed allowlist of code-owned event messages and approved fields; unknown messages/keys/arbitrary values are dropped rather than claimed to be sanitized.
-- Retention/encryption/key-management and final API contracts remain proposed and are finalized in later Milestones as documented in `docs/IMPLEMENTATION_PLAN.md` and `docs/API_SPECIFICATION.md`.
+- Direct dependency: `github.com/jackc/pgx/v5 v5.13.0`; no new dependency was added for Milestone 2.
+- Mock execution is metadata-only and available only in `local`/`test`; no subprocess, compiler, interpreter, container, sandbox, Redis, external queue, SSE, WebSocket, or frontend was added.
+- Session and job cleanup retention values are bounded at 30 days as documented above; cleanup is asynchronous/best-effort with logical revocation/expiry enforced immediately.
+- Global mock concurrency is limited to 4 jobs per process and 2 active jobs per session with no waiting queue. Startup marks stale nonterminal jobs `infrastructure_failed`; shutdown reconciles remaining jobs and exits non-zero if reconciliation fails.
+- The API runtime role must not hold DDL privileges; migrations run only through `cmd/kyro-migrate` with `KYRO_MIGRATION_DATABASE_URL`. Runtime DML is limited to session and job tables plus read-only `schema_migrations` access for readiness.
+- Logging uses a fixed allowlist of code-owned event messages and approved fields; source, stdin, output, cookies, CSRF/idempotency secrets, request bodies and raw database errors are never logged.

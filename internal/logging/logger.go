@@ -32,6 +32,9 @@ const (
 	MessageMigrationsStarting     = "migrations starting"
 	MessageMigrationsApplied      = "migrations applied"
 	MessageMigrationFailed        = "migration failed"
+	MessageCleanupFailed          = "cleanup failed"
+	MessageCleanupBacklog         = "cleanup backlog remains"
+	MessageMockLifecycleFailed    = "mock execution lifecycle failed"
 )
 
 var allowedMessages = map[string]struct{}{
@@ -48,6 +51,9 @@ var allowedMessages = map[string]struct{}{
 	MessageMigrationsStarting:     {},
 	MessageMigrationsApplied:      {},
 	MessageMigrationFailed:        {},
+	MessageCleanupFailed:          {},
+	MessageCleanupBacklog:         {},
+	MessageMockLifecycleFailed:    {},
 }
 
 type attrValidator func(slog.Value) (slog.Value, bool)
@@ -68,6 +74,7 @@ var allowedErrorClasses = map[string]struct{}{
 	"http_server": {},
 	"shutdown":    {},
 	"migration":   {},
+	"execution":   {},
 }
 
 var allowedDependencies = map[string]struct{}{

@@ -11,6 +11,8 @@ func setBaselineEnv(t *testing.T) {
 	t.Setenv("KYRO_DATABASE_URL", "postgres://kyro:kyro@127.0.0.1:5432/kyro?sslmode=disable")
 	t.Setenv("KYRO_MIGRATION_DATABASE_URL", "")
 	t.Setenv("KYRO_HTTP_ADDR", "")
+	t.Setenv("KYRO_ENVIRONMENT", "")
+	t.Setenv("KYRO_PUBLIC_ORIGIN", "")
 	t.Setenv("KYRO_LOG_LEVEL", "")
 	t.Setenv("KYRO_LOG_FORMAT", "")
 }
@@ -34,6 +36,107 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	if cfg.DatabaseURL == "" {
 		t.Error("DatabaseURL is empty")
+	}
+	if cfg.Environment != "local" {
+		t.Errorf("Environment = %q, want local", cfg.Environment)
+	}
+	if cfg.PublicOrigin != "http://127.0.0.1:8080" {
+		t.Errorf("PublicOrigin = %q, want default", cfg.PublicOrigin)
+	}
+}
+
+func TestLoadReadsEnvironmentAndCanonicalOrigin(t *testing.T) {
+	setBaselineEnv(t)
+	t.Setenv("KYRO_ENVIRONMENT", "test")
+	t.Setenv("KYRO_PUBLIC_ORIGIN", "http://Example.COM:9090")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.Environment != "test" {
+		t.Errorf("Environment = %q, want test", cfg.Environment)
+	}
+	if cfg.PublicOrigin != "http://example.com:9090" {
+		t.Errorf("PublicOrigin = %q, want canonical lowercase host", cfg.PublicOrigin)
+	}
+}
+
+func TestLoadAcceptsHTTPAndHTTPSOriginsForLocalAndTestEnvironments(t *testing.T) {
+	cases := []struct {
+		name        string
+		environment string
+		origin      string
+		wantOrigin  string
+	}{
+		{"local http", "local", "http://127.0.0.1:9090", "http://127.0.0.1:9090"},
+		{"test http", "test", "http://Example.COM:9090", "http://example.com:9090"},
+		{"local https", "local", "https://LocalHost:8443", "https://localhost:8443"},
+		{"test https", "test", "https://Kyro.Example", "https://kyro.example"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			setBaselineEnv(t)
+			t.Setenv("KYRO_ENVIRONMENT", tc.environment)
+			t.Setenv("KYRO_PUBLIC_ORIGIN", tc.origin)
+			cfg, err := Load()
+			if err != nil {
+				t.Fatalf("Load() error = %v", err)
+			}
+			if cfg.Environment != tc.environment {
+				t.Errorf("Environment = %q, want %q", cfg.Environment, tc.environment)
+			}
+			if cfg.PublicOrigin != tc.wantOrigin {
+				t.Errorf("PublicOrigin = %q, want %q", cfg.PublicOrigin, tc.wantOrigin)
+			}
+		})
+	}
+}
+
+func TestLoadRejectsProductionWhileExecutionIsMockOnly(t *testing.T) {
+	for _, origin := range []string{"https://kyro.example", "http://kyro.example"} {
+		t.Run(origin, func(t *testing.T) {
+			setBaselineEnv(t)
+			t.Setenv("KYRO_ENVIRONMENT", "production")
+			t.Setenv("KYRO_PUBLIC_ORIGIN", origin)
+
+			if _, err := Load(); err == nil {
+				t.Fatal("Load() error = nil, want production mock-only rejection")
+			}
+		})
+	}
+}
+
+func TestLoadRejectsUnsupportedEnvironment(t *testing.T) {
+	setBaselineEnv(t)
+	t.Setenv("KYRO_ENVIRONMENT", "staging")
+	if _, err := Load(); err == nil {
+		t.Fatal("Load() error = nil, want unsupported environment error")
+	}
+}
+
+func TestLoadRejectsInvalidPublicOrigin(t *testing.T) {
+	cases := []string{
+		"127.0.0.1:8080",
+		"ftp://127.0.0.1:8080",
+		"http://user:secret@127.0.0.1:8080",
+		"http://127.0.0.1:8080/",
+		"http://127.0.0.1:8080/path",
+		"http://127.0.0.1:8080?query=secret",
+		"http://127.0.0.1:8080#fragment",
+	}
+	for _, origin := range cases {
+		t.Run(origin, func(t *testing.T) {
+			setBaselineEnv(t)
+			t.Setenv("KYRO_PUBLIC_ORIGIN", origin)
+			_, err := Load()
+			if err == nil {
+				t.Fatal("Load() error = nil, want invalid origin error")
+			}
+			if strings.Contains(err.Error(), "secret") {
+				t.Fatalf("error leaked origin credential/query: %q", err)
+			}
+		})
 	}
 }
 

@@ -1,7 +1,7 @@
 # Kyro Implementation Plan
 
-**Status:** Phase 0 complete; Phase 1A in progress (Milestone 1 Go backend foundation implemented and corrective fixes verified; Phase 1A not complete); Phase 1A/1B plan revised for zero-infrastructure-cost, local-first development
-**Authorization:** Phase 1A Milestone 1 implemented and verified with corrective work; Phase 1A is not complete, and Phase 1B and later require separate explicit owner approval
+**Status:** Phase 0 complete; Phase 1A in progress (Milestone 1 foundation and Milestone 2 anonymous-session/mock-job control plane implemented and tested; Phase 1A not complete); Phase 1A/1B plan revised for zero-infrastructure-cost, local-first development
+**Authorization:** Phase 1A Milestone 1 and Milestone 2 implemented with corrective/review work; Phase 1A is not complete, and later milestones/Phase 1B require separate explicit owner approval
 **This document plans work; it does not authorize implementation**
 
 ## 1. Phase 0 scope
@@ -54,13 +54,15 @@ Phase 1 is split into Phase 1A (local, mock-backed, zero infrastructure cost) an
 
 ### Phase 1A — Local mock-backed foundation (in progress, not complete)
 
-Milestone 1 status: Go backend foundation implemented (`cmd/kyro-api`, `cmd/kyro-migrate`, config, structured/privacy-safe logging, health/readiness, PostgreSQL pooling, embedded migrations, unit/integration tests) and audit corrective fixes verified. Mock execution service, session/API contracts, and later Phase 1A milestones remain pending.
+Milestone 1 status: Go backend foundation implemented (`cmd/kyro-api`, `cmd/kyro-migrate`, config, structured/privacy-safe logging, health/readiness, PostgreSQL pooling, embedded migrations, unit/integration tests) and audit corrective fixes verified.
+
+Milestone 2 status: metadata-only mock job control plane implemented — anonymous session lifecycle with hash-only storage and deterministic CSRF derivation, exact Origin/CSRF/session ownership checks, strict bounded JSON validation, session-bound HMAC idempotency, PostgreSQL `execution_jobs` migration/constraints/indexes, bounded in-process mock lifecycle (global 4/per-session 2, no queue), fail-closed startup recovery, bounded cleanup and graceful shutdown. Explicitly excluded from Milestone 2: real code execution/compilers/subprocesses/Docker/sandbox, Redis/external queues/outbox, SSE/WebSockets, frontend, accounts/cloud profiles. Later Phase 1A scope remains pending separate approval.
 
 **Objective:** implement and verify the asynchronous execution contract and control-plane behavior entirely on macOS against a deterministic mock execution service using synthetic fixtures only.
 
-**Candidate scope:** modular Go control plane (`httpapi`, session, quota, language catalog, execution state machine, storage, outbox, queue, events, observability), local PostgreSQL/Redis, idempotency, lease/fencing logic, cancellation/timeout/overload handling, SSE event delivery, mock sandbox adapter/service, redaction tests, and provisional toolchain manifest schema.
+**Candidate scope:** modular Go control plane (`httpapi`, session, quota, language catalog, execution state machine, storage, outbox, queue, events, observability), local PostgreSQL/Redis, idempotency, lease/fencing logic, cancellation/timeout/overload handling, SSE event delivery, mock sandbox adapter/service, redaction tests, and provisional toolchain manifest schema. **Milestone 2 implemented only the session/mock-job slice using PostgreSQL; remaining candidates require separate approval.**
 
-**Dependencies:** Phase 0 sign-off; local macOS tooling and local PostgreSQL/Redis; no Linux host required; API contract to be finalized during backend implementation; provisional toolchains and limits accepted as configuration.
+**Dependencies:** Phase 0 sign-off; local macOS tooling and local PostgreSQL/Redis; no Linux host required; API contract to be finalized during backend implementation; provisional toolchains and limits accepted as configuration. Milestone 2 approved local/test-only mock mode and rejects production configuration.
 
 **Acceptance:** lifecycle and failure-state tests pass against the mock; duplicate delivery and stale-worker logic are exercised safely; source/stdin/output do not appear in logs, metrics, traces, or queue payloads; the mock backend is dev/test-only and fails closed if selected in a real execution environment; no sandbox security or performance claims are made.
 
@@ -129,8 +131,8 @@ Potential accounts, cloud save/load, sharing, history, multiple tabs, live stdin
 1. Firecracker vs gVisor production selection — deferred to Phase 1B.
 2. Exact toolchain releases and formatter coverage — provisional; verify versions and artifact checksums at implementation start.
 3. Per-language resource/deadline values — provisional config now; final values after Phase 1B benchmarks.
-4. Anonymous rate/quota values — before launch.
-5. Source, output, session, metadata, backup retention, and encryption/key-management details — proposed; require approval before any real user data or launch.
+4. Anonymous rate/quota values for public launch — before launch (Milestone 2 uses fixed local mock capacity limits, not launch quotas).
+5. Source, output, session, metadata, backup retention, and encryption/key-management details — Milestone 2 approved 30-day session/job metadata retention and no source/stdin/output persistence; future real-execution output retention/encryption and backup policy still require approval before any real user data or launch.
 6. Deployment provider, regions, Linux worker architecture, operating owner, and budget — deferred; required before Phase 1B or launch.
 7. Launch concurrency, SLOs, and budget — deferred.
 8. Final design review, light-theme/accessibility review, font/icon licensing, and Solar icon approval — deferred to frontend design phase.

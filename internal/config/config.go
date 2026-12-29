@@ -12,18 +12,22 @@ import (
 )
 
 const (
-	defaultHTTPAddr = "127.0.0.1:8080"
-	defaultLogLevel = "info"
-	defaultLogFmt   = "json"
-	redactedValue   = "[REDACTED]"
+	defaultHTTPAddr     = "127.0.0.1:8080"
+	defaultEnvironment  = "local"
+	defaultPublicOrigin = "http://127.0.0.1:8080"
+	defaultLogLevel     = "info"
+	defaultLogFmt       = "json"
+	redactedValue       = "[REDACTED]"
 )
 
 // Config contains the runtime configuration for the Kyro API process.
 type Config struct {
-	HTTPAddr    string
-	DatabaseURL string
-	LogLevel    slog.Level
-	LogFormat   string
+	HTTPAddr     string
+	PublicOrigin string
+	Environment  string
+	DatabaseURL  string
+	LogLevel     slog.Level
+	LogFormat    string
 }
 
 // LogValue prevents accidental serialization of the database credential when a
@@ -76,17 +80,53 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 	if err := validateHTTPAddr(httpAddr); err != nil {
 		return Config{}, errors.New("KYRO_HTTP_ADDR must be a valid host:port address with a numeric TCP port from 1-65535")
 	}
+	environment, err := loadEnvironment(lookup)
+	if err != nil {
+		return Config{}, err
+	}
+	publicOrigin, err := loadPublicOrigin(lookup, environment)
+	if err != nil {
+		return Config{}, err
+	}
 	level, format, err := loadLogging(lookup)
 	if err != nil {
 		return Config{}, err
 	}
 
 	return Config{
-		HTTPAddr:    httpAddr,
-		DatabaseURL: databaseURL,
-		LogLevel:    level,
-		LogFormat:   format,
+		HTTPAddr:     httpAddr,
+		PublicOrigin: publicOrigin,
+		Environment:  environment,
+		DatabaseURL:  databaseURL,
+		LogLevel:     level,
+		LogFormat:    format,
 	}, nil
+}
+
+func loadEnvironment(lookup func(string) (string, bool)) (string, error) {
+	environment := strings.ToLower(get(lookup, "KYRO_ENVIRONMENT", defaultEnvironment))
+	switch environment {
+	case "local", "test":
+		return environment, nil
+	case "production":
+		return "", errors.New("KYRO_ENVIRONMENT=production is not supported while execution is mock-only")
+	default:
+		return "", errors.New("KYRO_ENVIRONMENT must be one of: local, test")
+	}
+}
+
+func loadPublicOrigin(lookup func(string) (string, bool), environment string) (string, error) {
+	raw := get(lookup, "KYRO_PUBLIC_ORIGIN", defaultPublicOrigin)
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Opaque != "" || parsed.User != nil || parsed.Host == "" ||
+		(parsed.Scheme != "http" && parsed.Scheme != "https") ||
+		parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return "", errors.New("KYRO_PUBLIC_ORIGIN must be a canonical http(s) origin without path, query, or fragment")
+	}
+	if environment == "production" && parsed.Scheme != "https" {
+		return "", errors.New("KYRO_PUBLIC_ORIGIN must use https in production")
+	}
+	return parsed.Scheme + "://" + strings.ToLower(parsed.Host), nil
 }
 
 func loadMigration(lookup func(string) (string, bool)) (MigrationConfig, error) {

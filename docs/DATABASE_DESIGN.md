@@ -1,9 +1,9 @@
 # Kyro Database Design
 
-**Status:** Phase 0 logical schema proposal
+**Status:** Milestone 2 metadata-only session/job schema implemented; future payload/outbox/result entities remain proposals
 **Primary database:** PostgreSQL
-**Queue/event infrastructure:** Redis; not the authoritative execution database
-**MVP:** anonymous execution only, no accounts/snippets/history
+**Queue/event infrastructure:** Not used in Milestone 2; future Redis proposals remain unimplemented
+**MVP:** anonymous metadata-only mock jobs in Milestone 2, no accounts/snippets/history or stored source/stdin/output
 
 ## 1. Principles
 
@@ -20,14 +20,27 @@
 
 Purpose: associate an anonymous browser with quotas and its own executions.
 
-Fields:
+Implemented fields (migrations `000001` and `000002`):
 
 - `id` UUID primary key
-- `token_hash` unique, never raw cookie token
-- `created_at`, `expires_at`, optional `last_seen_at`
-- abuse/rate metadata only where justified and privacy-reviewed
+- `token_hash` unique SHA-256 verifier, never the raw cookie token
+- `created_at`, `expires_at` (30-day absolute lifetime; not extended by activity)
+- `revoked_at` nullable; immediate logical revocation
+- abuse/rate metadata only where justified and privacy-reviewed (none added in Milestone 2)
 
-Do not retain raw IP addresses as account identity. If IP-derived rate data is retained, define truncation/TTL and disclose it.
+CSRF tokens are derived per request and are not stored in this table. Cleanup indexes are `(expires_at, id)` and a partial `(revoked_at, id) WHERE revoked_at IS NOT NULL`. Do not retain raw IP addresses as account identity. If IP-derived rate data is retained, define truncation/TTL and disclose it.
+
+### Milestone 2 implemented `execution_jobs`
+
+Additive migration `000002_sessions_jobs_retention.sql` creates `execution_jobs` with:
+
+- `id` UUID primary key, `session_id` FK to `anonymous_sessions(id) ON DELETE RESTRICT`
+- `idempotency_key_hash`, `request_fingerprint` each fixed 32-byte HMAC-SHA-256 values
+- bounded `language_id`, server-resolved `resolved_mock_profile`
+- constrained `status` (`queued`, `mock_processing`, `cancel_requested`, `completed`, `cancelled`, `infrastructure_failed`) and `phase` (`queue`, `mock_processing`, `cleanup`) with status/phase consistency checks
+- `created_at`, `updated_at`, optional `started_at`, `finished_at`, `cancel_requested_at`, and `expires_at`
+
+Constraints enforce valid language/status/phase, digest lengths, timestamp ordering, terminal-implies-finished, and unique `(session_id, idempotency_key_hash)`. Indexes are `(expires_at, id)` and `(session_id, status, id)`. No source, stdin, output, result, lease or outbox columns are created. The future entities below are not part of Milestone 2.
 
 ### `executions`
 
@@ -102,34 +115,39 @@ Redis persistence, event retention, and whether queue and transient events share
 
 ## 4. Indexes and constraints
 
-Recommended logical indexes:
+Implemented Milestone 2 indexes:
 
-- `executions(session_id, created_at DESC)`
-- `executions(status, created_at)` for sweeper/worker operations
-- unique `(session_id, idempotency_key_hash)` over the defined idempotency retention period
+- `execution_jobs(expires_at, id)` for bounded expired-job cleanup
+- `execution_jobs(session_id, status, id)` for active-job counts and session-scoped batch selection
+- unique `execution_jobs(session_id, idempotency_key_hash)`
+- `anonymous_sessions(expires_at, id)` and partial `anonymous_sessions(revoked_at, id) WHERE revoked_at IS NOT NULL` for bounded session cleanup
+
+Future logical indexes (not created in Milestone 2):
+
 - `outbox(published_at, created_at)` for pending dispatch
 - `execution_payloads(expires_at)` and `execution_results(expires_at)` for cleanup
 
-Use check/transition constraints where practical:
+Constraints implemented:
 
-- Valid status set only.
-- Terminal states cannot transition back to active states.
-- One active fenced lease per execution ID.
-- Payload/result rows reference an existing execution.
+- Valid status/phase sets and status/phase consistency.
+- Terminal states require `finished_at`; timestamps cannot predate creation; terminal-state immutability is enforced by conditional transitions.
+- Unique session-scoped idempotency digest; fixed digest lengths.
+- Jobs reference existing sessions with `ON DELETE RESTRICT`; cleanup must delete jobs before sessions.
 
 Do not add partitioning until row volume and maintenance measurements justify it.
 
-## 5. Retention proposal — approval required
+## 5. Retention implemented in Milestone 2 (approved)
 
-| Data | Proposal |
+| Data | Implemented policy |
 |---|---|
-| Source/stdin payload | Delete when terminal or when queue wait expires |
-| Output snapshot/event stream | Short TTL; proposal one hour |
-| Execution operational metadata | Limited retention; proposal 30 days |
-| Anonymous session | Expire with session policy; hash only |
-| Backups | Must not silently extend code/output retention; define deletion/expiry behavior |
+| Source/stdin payload | Never persisted; validated and discarded |
+| Output snapshot/event stream | Not implemented and never stored |
+| Execution job metadata/idempotency | `LEAST(created_at + 30 days, session.expires_at)` |
+| Anonymous session | 30 days absolute, not extended by activity; revocation immediate |
+| Cleanup | Startup then hourly; ≤500 rows per transaction, ≤10 batches per pass, with `SKIP LOCKED`; jobs deleted before sessions; backlog retried next pass |
+| Backups | Production backup retention/encryption remains a future launch decision |
 
-These are proposals, not approved retention commitments. Privacy notice, encryption, key rotation, backups, and deletion behavior must be finalized before public launch.
+Logical expiry and revocation are enforced immediately. Physical cleanup is bounded/best-effort and may lag under backlog; logs record sanitized backlog/failure events. Future real-execution source/output retention and encryption remain unimplemented proposals requiring approval before real user data.
 
 ## 6. Deferred schema
 

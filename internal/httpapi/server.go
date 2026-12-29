@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -19,29 +20,79 @@ type ReadinessChecker interface {
 	Ready(ctx context.Context) error
 }
 
+// Dependencies configures the versioned API in addition to operational
+// readiness checks. A nil Sessions or Executions disables /v1 routes.
+type Dependencies struct {
+	Ready        ReadinessChecker
+	Sessions     SessionService
+	Executions   ExecutionService
+	PublicOrigin string
+	CookiePolicy CookiePolicy
+}
+
 type server struct {
-	logger *slog.Logger
-	ready  ReadinessChecker
+	logger       *slog.Logger
+	ready        ReadinessChecker
+	sessions     SessionService
+	executions   ExecutionService
+	publicOrigin string
+	cookies      CookiePolicy
 }
 
 type statusResponse struct {
 	Status string `json:"status"`
 }
 
-// New constructs the HTTP handler for the Kyro API foundation.
+// New constructs the HTTP handler for the Kyro API foundation with only the
+// operational health endpoints. It is retained for callers that do not need
+// versioned API services.
+func New(logger *slog.Logger, ready ReadinessChecker) http.Handler {
+	handler, _ := NewWithDependencies(logger, Dependencies{Ready: ready})
+	return handler
+}
+
+// NewWithDependencies constructs the HTTP handler including versioned API
+// routes when both session and execution services are configured. API routes
+// require a cookie policy that exactly matches the canonical PublicOrigin
+// scheme; missing or inconsistent policies are rejected rather than defaulted.
 //
 // /healthz and /readyz are provisional operational endpoints and are not part
 // of the versioned /v1 public API contract.
-func New(logger *slog.Logger, ready ReadinessChecker) http.Handler {
+func NewWithDependencies(logger *slog.Logger, deps Dependencies) (http.Handler, error) {
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
 
-	s := &server{logger: logger, ready: ready}
+	enableAPI := deps.Sessions != nil && deps.Executions != nil
+	if enableAPI {
+		expected, err := CookiePolicyForOrigin(deps.PublicOrigin)
+		if err != nil {
+			return nil, errors.New("invalid public origin for API cookie policy")
+		}
+		if deps.CookiePolicy != expected {
+			return nil, errors.New("API cookie policy does not match public origin scheme")
+		}
+	}
+
+	s := &server{
+		logger:       logger,
+		ready:        deps.Ready,
+		sessions:     deps.Sessions,
+		executions:   deps.Executions,
+		publicOrigin: deps.PublicOrigin,
+		cookies:      deps.CookiePolicy,
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /readyz", s.readyz)
-	return requestLogger(logger, mux)
+	if enableAPI {
+		mux.HandleFunc("POST /v1/session", s.bootstrapSession)
+		mux.HandleFunc("DELETE /v1/session", s.deleteSession)
+		mux.HandleFunc("POST /v1/executions", s.submitExecution)
+		mux.HandleFunc("GET /v1/executions/{id}", s.getExecution)
+		mux.HandleFunc("DELETE /v1/executions/{id}", s.cancelExecution)
+	}
+	return withRequestID(requestLogger(logger, mux)), nil
 }
 
 func (s *server) healthz(w http.ResponseWriter, _ *http.Request) {
@@ -99,7 +150,7 @@ func (r *statusRecorder) Unwrap() http.ResponseWriter {
 	return r.ResponseWriter
 }
 
-// Flush preserves the http.Flusher contract required by streaming responses
+// Flush preserves the http.Flusher contract required for streaming responses
 // and records the implicit 200 status sent by flushing an unstarted response.
 func (r *statusRecorder) Flush() {
 	if r.status == 0 {
