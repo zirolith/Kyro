@@ -1,8 +1,8 @@
 # Kyro Implementation Plan
 
-**Status:** Phase 0 complete; Phase 1A in progress (Milestone 1 foundation and Milestone 2 anonymous-session/mock-job control plane implemented and tested; Phase 1A not complete); Milestone 3 frontend-foundation plan documented; M3.0 Design and Licensing Baseline approved at commit `a539971`, not implemented; Phase 1A/1B plan revised for zero-infrastructure-cost, local-first development
-**Authorization:** Phase 1A Milestone 1 and Milestone 2 implemented with corrective/review work; M3.0 Design and Licensing Baseline approved as the design/licensing baseline for subsequent frontend work; M3.1 and later Milestone 3 work, dependency installation, backend changes, and real execution are not authorized; Phase 1A is not complete, and later milestones/Phase 1B require separate explicit owner approval
-**This document plans work; it does not authorize implementation**
+**Status:** Phase 0 complete; Phase 1A in progress (Milestone 1 foundation and Milestone 2 anonymous-session/mock-job control plane implemented and tested; M3.1 Headless Frontend Foundation authorized at commit `f0419df` and implemented under `web/`; Phase 1A not complete); M3.0 Design and Licensing Baseline approved at commit `a539971`, not visually implemented; M3.2 and later Milestone 3 work not authorized; Phase 1A/1B plan revised for zero-infrastructure-cost, local-first development
+**Authorization:** Phase 1A Milestone 1 and Milestone 2 implemented with corrective/review work; M3.0 Design and Licensing Baseline approved as the design/licensing baseline for subsequent frontend work; M3.1 Headless Frontend Foundation authorized by the owner at commit `f0419df` within its approved dependency footprint; product UI, visual implementation, Monaco, real execution, backend/migration changes, additional dependencies, and M3.2 and later Milestone 3 work are not authorized; Phase 1A is not complete, and later milestones/Phase 1B require separate explicit owner approval
+**This document plans work; only approvals recorded here authorize implementation**
 
 ## 1. Phase 0 scope
 
@@ -96,9 +96,9 @@ Milestone 2 status: metadata-only mock job control plane implemented — anonymo
 
 **Gate:** requires explicit owner approval after Phase 1A and the frontend design/licensing review; real execution integration requires the Phase 1B gate.
 
-### Milestone 3 — Frontend foundation (planned, not authorized)
+### Milestone 3 — Frontend foundation (M3.1 authorized; M3.2+ not authorized)
 
-**Status:** Architecture, scope boundaries, security constraints, and phased delivery approved in principle. M3.0 — Design and Licensing Baseline is approved by the owner at commit `a539971` as documented in [Design System](DESIGN_SYSTEM.md), this plan, and [UX Flows](UX_FLOWS.md). M3.0 approval covers the design/licensing baseline only: it does not authorize M3.1, dependency installation, backend changes, or real execution. Frontend implementation remains unauthorized pending separate explicit owner approval.
+**Status:** Architecture, scope boundaries, security constraints, and phased delivery approved in principle. M3.0 — Design and Licensing Baseline is approved by the owner at commit `a539971` as documented in [Design System](DESIGN_SYSTEM.md), this plan, and [UX Flows](UX_FLOWS.md); it covers the design/licensing baseline only and does not authorize implementation, backend changes, or real execution. M3.1 — Headless Frontend Foundation is authorized by the owner at commit `f0419df` and implemented as the non-visual `web/` workspace; it does not authorize product UI, visual implementation, Monaco, real execution, backend/migration changes, or M3.2 and later Milestone 3 work. M3.2+ frontend implementation remains unauthorized pending separate explicit owner approval.
 
 **Objective:** establish a tested, accessible frontend foundation and an honest mock-metadata control-plane slice using only the implemented Milestone 2 API. Milestone 3 does not complete Phase 2, deliver real execution, add SSE/results, or relax any Phase 1B or launch gate.
 
@@ -134,19 +134,20 @@ Every phase is independently reviewable and ends at its exit gate. M3.1 is headl
 - **Entry:** Current design, UX, and architecture documents.
 - **Deliverables:** complete design/licensing package in `docs/DESIGN_SYSTEM.md`: final dark/light monochrome tokens including functional/focus colors and reproducible WCAG 2.2 AA contrast calculations from actual token values; typography/font hosting decision with exact release files and OFL/Reserved Font Name requirements; exact Solar Linear SVG asset inventory with asset-specific license/modification evidence and attribution; mandatory monochrome syntax-readability validation protocol with representative six-language samples; responsive/real-browser validation criteria; mockup sign-off; local-draft disclosure and clear-drafts interaction.
 - **Acceptance:** font/icon licenses and modification statements verified against exact assets; contrast method and thresholds defined; component states, validation protocols, and local-draft UX reviewed; owner approval recorded in the repository.
-- **Owner approval:** M3.0 — Design and Licensing Baseline approved at commit `a539971` based on `docs/DESIGN_SYSTEM.md`, `docs/IMPLEMENTATION_PLAN.md`, and `docs/UX_FLOWS.md`. This approval is the baseline for subsequent frontend work and does not authorize M3.1, dependency installation, backend changes, or real execution.
+- **Owner approval:** M3.0 — Design and Licensing Baseline approved at commit `a539971` based on `docs/DESIGN_SYSTEM.md`, `docs/IMPLEMENTATION_PLAN.md`, and `docs/UX_FLOWS.md`. This approval is the baseline for subsequent frontend work and does not by itself authorize M3.1, dependency installation, backend changes, or real execution.
 - **Remaining mandatory acceptance gates:** exact font and Solar icon asset verification, notices, and attribution; reproducible contrast checks using actual token values; the six-language Monaco syntax-readability gate before final Monaco syntax tokens are locked (controlled Monaco-only semantic hues permitted only if monochrome proves insufficient, with owner review); responsive, real-browser, mobile-editing, IME, on-screen-keyboard, keyboard/screen-reader, and accessibility validation.
-- **Exit gate:** M3.0 baseline approved at `a539971`; this is a hard prerequisite for visual implementation (M3.2–M3.4) and remains subject to the mandatory validation gates above. M3.1 and later phases still require separate explicit authorization.
+- **Exit gate:** M3.0 baseline approved at `a539971`; this is a hard prerequisite for visual implementation (M3.2–M3.4) and remains subject to the mandatory validation gates above. M3.1 subsequently received separate explicit owner authorization at `f0419df`; M3.2 and later phases still require separate explicit authorization.
 
 **M3.1 — Headless frontend foundation**
 - **Entry:** Milestone 3 authorized and frontend dependency footprint approved; no visual approval required.
 - **Deliverables:** `web/` npm project with strict TypeScript and build/test/lint checks; hand-written contract types, runtime response validation, same-origin transport, and error mapping; operation-specific session recovery in failure-isolated `SessionCoordinator`; `DraftStore` interface and IndexedDB implementation; bounded polling controller; cross-tab/storage tests; production bundle audit. No styled product UI, fonts, icons, or visual assets.
 - **Acceptance:** unit and contract tests verify exact headers/body/response handling and operation-specific 401/403 behavior; browser tests prove cross-tab bootstrap serialization and storage failure behavior across Chromium, Firefox, and WebKit; no source, stdin, cookies, CSRF values, or idempotency keys leak into logs or unintended storage; production build excludes all test harnesses, test-only dependencies, and development tooling.
 - **Exit gate:** review of headless modules, interfaces, tests, and production bundle audit.
+- **Owner approval and status:** M3.1 — Headless Frontend Foundation was explicitly authorized by the owner at commit `f0419df` and is implemented in `web/` within the approved dependency footprint. This authorization covers the headless non-visual foundation only; it does not authorize product UI, visual implementation, Monaco, real execution, backend/migration changes, additional dependencies, or M3.2 and later work.
 
-#### Proposed M3.1 implementation plan (not authorized)
+#### M3.1 implementation plan (authorized at `f0419df`)
 
-This is an implementation-ready proposal only. M3.1, dependency installation, and frontend implementation remain unauthorized until the owner gives separate explicit authorization and approves the dependency footprint.
+The owner explicitly authorized M3.1 and its approved dependency footprint at commit `f0419df`. This plan remains the scope boundary for the headless `web/` foundation only; it does not authorize product UI, visual design implementation, Monaco, real execution, backend or migration changes, additional dependencies, or M3.2 and later work.
 
 ##### Proposed `web/` structure
 
@@ -237,7 +238,7 @@ git diff --check
 - Strict TypeScript, lint, unit tests, build, production bundle audit, and Chromium/Firefox/WebKit browser suites pass.
 - Operation-specific recovery tests prove `403 csrf_invalid` allows at most one same-session recovery/retry with identical key/payload, while `401` never auto-bootstraps/retries submissions or old-job polling; ambiguous writes remain explicit and in-memory only.
 - No product UI, design implementation, Monaco, SSE/WebSockets, real execution, backend/migration changes, or unapproved dependencies are introduced.
-- M3.1 authorization and dependency footprint are explicitly approved by the owner before any implementation begins.
+- M3.1 authorization and dependency footprint were explicitly approved by the owner at commit `f0419df` before implementation began.
 
 **M3.2 — Visual system and accessible shell**
 - **Entry:** M3.0 and M3.1 accepted.
@@ -324,7 +325,7 @@ Deliberately omitted: UI/CSS frameworks, component kits, routers, state/query li
 
 #### Milestone 3 owner approvals and gates
 
-Two explicit owner decisions gate Milestone 3: (1) authorization of the bounded Milestone 3 scope and frontend dependency footprint, still required before M3.1 or any implementation, and (2) approval of the M3.0 design/licensing package including draft privacy disclosure and clear-drafts UX. The M3.0 Design and Licensing Baseline was approved at commit `a539971`; it satisfies the design/licensing gate only and does not authorize M3.1, dependency installation, backend changes, or real execution. All mandatory validation gates listed under M3.0 remain acceptance criteria. Polling timings, lock/lease choices, storage schema, directory name, package versions, and fallback mechanics are implementation details and do not require separate owner gates.
+Two explicit owner decisions gate Milestone 3: (1) authorization of the bounded Milestone 3 scope and frontend dependency footprint, which the owner granted for M3.1 Headless Frontend Foundation at commit `f0419df` and which remains required for M3.2 and later work or any expanded implementation, and (2) approval of the M3.0 design/licensing package including draft privacy disclosure and clear-drafts UX. The M3.0 Design and Licensing Baseline was approved at commit `a539971`; it satisfies the design/licensing gate only and does not authorize M3.2+ implementation, backend changes, or real execution. The M3.1 authorization covers only the headless non-visual `web/` foundation and does not authorize product UI, Monaco, additional dependencies, or M3.2+. All mandatory validation gates listed under M3.0 remain acceptance criteria. Polling timings, lock/lease choices, storage schema, directory name, package versions, and fallback mechanics are implementation details and do not require separate owner gates.
 
 ## 5. Phase 3 — planned, not authorized
 
@@ -365,9 +366,9 @@ Potential accounts, cloud save/load, sharing, history, cross-tab live editing an
 5. Source, output, session, metadata, backup retention, and encryption/key-management details — Milestone 2 approved 30-day session/job metadata retention and no source/stdin/output persistence; future real-execution output retention/encryption and backup policy still require approval before any real user data or launch.
 6. Deployment provider, regions, Linux worker architecture, operating owner, and budget — deferred; required before Phase 1B or launch.
 7. Launch concurrency, SLOs, and budget — deferred.
-8. Milestone 3 M3.0 design/licensing baseline — **approved by owner at commit `a539971`** based on `docs/DESIGN_SYSTEM.md`, `docs/IMPLEMENTATION_PLAN.md`, and `docs/UX_FLOWS.md`. Mandatory gates remain: exact font/Solar icon asset verification, notices and attribution; reproducible contrast checks from actual token values; six-language Monaco syntax-readability gate; responsive/real-browser/mobile-editing/IME/on-screen-keyboard/accessibility validation. Approval does not authorize M3.1, dependencies, backend changes, or real execution.
+8. Milestone 3 M3.0 design/licensing baseline — **approved by owner at commit `a539971`** based on `docs/DESIGN_SYSTEM.md`, `docs/IMPLEMENTATION_PLAN.md`, and `docs/UX_FLOWS.md`. Mandatory gates remain: exact font/Solar icon asset verification, notices and attribution; reproducible contrast checks from actual token values; six-language Monaco syntax-readability gate; responsive/real-browser/mobile-editing/IME/on-screen-keyboard/accessibility validation. Approval does not by itself authorize M3.1, dependencies, backend changes, or real execution.
 9. Final API contract approval — deferred to backend implementation phase.
 10. Phase 1B authorization and Linux host access — pending future owner decision.
-11. Milestone 3 implementation authorization and frontend dependency footprint — pending explicit owner approval; documented planning does not authorize implementation.
+11. Milestone 3 implementation authorization and frontend dependency footprint — M3.1 Headless Frontend Foundation authorized by the owner at commit `f0419df` and implemented under `web/` within the approved footprint; product UI, Monaco, real execution, additional dependencies, backend/migration changes, and M3.2+ work remain unauthorized pending separate explicit owner approval.
 
-No Phase 1A implementation or later work begins until the owner explicitly approves it. M3.0 baseline approval at `a539971` satisfies only the design/licensing gate; M3.1 and later Milestone 3 work remain unauthorized until separate explicit scope/dependency authorization. Phase 1B additionally requires Linux infrastructure authorization and resolution of the relevant decisions above.
+No Phase 1A implementation or later work begins until the owner explicitly approves it. M3.0 baseline approval at `a539971` satisfies only the design/licensing gate; M3.1 Headless Frontend Foundation was separately authorized at `f0419df` within its approved scope and footprint, while M3.2 and later Milestone 3 work remain unauthorized until separate explicit scope/dependency authorization. Phase 1B additionally requires Linux infrastructure authorization and resolution of the relevant decisions above.

@@ -23,7 +23,13 @@ Implemented:
 - PostgreSQL session/job schema, constraints, indexes, bounded expiry/revocation cleanup, fail-closed startup recovery and graceful shutdown
 - Migrations: `000001_create_anonymous_sessions.sql` and `000002_sessions_jobs_retention.sql`
 
-Not included: frontend, real execution, compilers/interpreters/subprocesses, Redis/external queues, SSE/WebSockets, accounts, cloud profiles or snippets. Source and stdin are validated for the API contract and discarded; they are never stored or passed to the mock driver.
+Not included in Milestone 2: frontend, real execution, compilers/interpreters/subprocesses, Redis/external queues, SSE/WebSockets, accounts, cloud profiles or snippets. Source and stdin are validated for the API contract and discarded; they are never stored or passed to the mock driver.
+
+## Frontend status — M3.1 headless foundation
+
+The M3.1 Headless Frontend Foundation is implemented under [`web/`](web/) and was explicitly authorized by the owner at commit `f0419df`. It provides the non-visual TypeScript/React foundation: hand-written Milestone 2 contracts and strict runtime decoders, same-origin transport, session coordination with Web Locks and IndexedDB lease fallback, source-only draft storage, immutable in-memory submission snapshots, bounded polling, unit tests, cross-browser Playwright tests, and a production bundle audit.
+
+M3.1 does **not** include product UI, visual design implementation, fonts, icons, Monaco, real execution, SSE/WebSockets, backend or migration changes, or M3.2+ work. M3.2 and later milestones remain unauthorized unless separately approved. See [`web/README.md`](web/README.md) for workspace commands and boundaries.
 
 ## Prerequisites
 
@@ -184,12 +190,13 @@ internal/secureid/             Random UUID/token generation and canonical UUID v
 internal/session/              Anonymous session issuance, hashing and deterministic CSRF derivation
 internal/storage/postgres/     Pool lifecycle, readiness, repositories, cleanup, migration runner
 internal/storage/postgres/migrations/  Versioned SQL migrations
+web/                           M3.1 headless frontend foundation (no product UI or Monaco)
 ```
 
 ## Milestone 2 decisions and limits
 
 - Direct dependency: `github.com/jackc/pgx/v5 v5.13.0`; no new dependency was added for Milestone 2.
-- Mock execution is metadata-only and available only in `local`/`test`; no subprocess, compiler, interpreter, container, sandbox, Redis, external queue, SSE, WebSocket, or frontend was added.
+- Mock execution is metadata-only and available only in `local`/`test`; no subprocess, compiler, interpreter, container, sandbox, Redis, external queue, SSE, WebSocket, or frontend was added as part of Milestone 2.
 - Session and job cleanup retention values are bounded at 30 days as documented above; cleanup is asynchronous/best-effort with logical revocation/expiry enforced immediately.
 - Global mock concurrency is limited to 4 jobs per process and 2 active jobs per session with no waiting queue. Startup marks stale nonterminal jobs `infrastructure_failed`; shutdown reconciles remaining jobs and exits non-zero if reconciliation fails.
 - The API runtime role must not hold DDL privileges; migrations run only through `cmd/kyro-migrate` with `KYRO_MIGRATION_DATABASE_URL`. Runtime DML is limited to session and job tables plus read-only `schema_migrations` access for readiness.
