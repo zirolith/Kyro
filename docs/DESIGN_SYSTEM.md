@@ -1,6 +1,6 @@
 # Kyro M3.0 Design and Licensing Package
 
-**Status:** M3.0 proposal for explicit owner approval; **not approved**. Supersedes the Phase 0 design-system proposal. No frontend implementation, dependency installation, or asset vendoring is authorized by this document.
+**Status:** Approved M3.0 Design and Licensing Baseline (approved at commit `a539971`; approval recorded in `docs/IMPLEMENTATION_PLAN.md`). Supersedes the Phase 0 design-system proposal and is authoritative over the historical Phase 0 UX flows and SVG mockups wherever they conflict. This baseline does not by itself authorize implementation, dependency installation, backend changes, or asset vendoring beyond separately approved milestones.
 **Product surface:** compiler workspace, not a generic dashboard
 
 This package separates **verified facts**, **design decisions**, and **validation gates/open questions**. It retains the approved Milestone 3 scope: monochrome application chrome, accessible workspace shell, lazy Monaco, local drafts, settings/shortcuts, and the mock-only execution slice.
@@ -590,21 +590,37 @@ Validate in **Chromium, Firefox, and WebKit** via real browser engines (Playwrig
 
 Never say “compiled,” “ran,” “passed,” or “succeeded” for a mock job. “Completed” is only used as “Mock job completed.”
 
-## 15. Open questions and owner approval checklist
+## 15. Owner approval, defined validation requirements, and validation status
 
-M3.0 remains **pending owner approval**. Owner should explicitly approve or request changes for:
+### Owner-approved design decisions (approved at commit `a539971`)
 
-- [ ] **Visual direction and tokens:** monochrome mineral palette, functional status hues, light/dark tables, 2px focus ring, surface/shadow policy.
-- [ ] **Typography and font licensing:** IBM Plex Sans + JetBrains Mono, OFL 1.1 notices, IBM Reserved Font Name “Plex” restriction, unmodified official release files/checksums recorded before vendoring.
-- [ ] **Icon assets and attribution:** Solar Linear via `@icons-d2/svg@0.1.0` preferred; exact 24-asset inventory; distinction between original Solar and icons-d2 modification; proposed attribution including `hourglass-linear.svg` exception; final in-app/repo notice wording; no icon package dependency.
-- [ ] **Syntax-readability gate:** approve protocol and representative samples; final Monaco tokens only after gate results are reviewed (monochrome default; controlled semantic syntax hues inside Monaco only if needed, still ≥4.5:1).
-- [ ] **Layout deviations:** 8/4 desktop split, 28px status rail, flat workspace planes, settings dialog, mobile single-panel tabs, 320px reflow support.
-- [ ] **Mock/status language:** “Mock only,” “Mock job completed,” “No code was executed,” and status announcements.
-- [ ] **Draft privacy UX:** disclosures, status labels, clear-drafts confirmation and all-tab behavior.
-- [ ] **No component library:** custom primitives; no shadcn/ui in M3.
-- [ ] **Responsive/real-browser acceptance:** approve mandatory 320/360/768/1024/1440 validation and real-device IME/on-screen-keyboard evidence requirements.
-- [ ] **Contrast regression:** approve automated token-contrast test from actual token values as a required check.
+M3.0 — Design and Licensing Baseline was approved by the owner at commit `a539971` (approval recorded in `docs/IMPLEMENTATION_PLAN.md`). The following are owner-approved design decisions:
 
-Open uncertainties to resolve before final asset/token lock: exact font release files and checksums; final per-asset attribution wording after vendoring; whether monochrome syntax passes or controlled Monaco hues are required; real-device mobile Monaco/IME usability (M3.3 risk); font fallback metrics for non-Latin source text.
+- **Visual direction and tokens:** monochrome mineral palette, functional status hues, light/dark tables, 2px focus ring, surface/shadow policy.
+- **Typography and font licensing requirements:** IBM Plex Sans + JetBrains Mono, OFL 1.1 notices, IBM Reserved Font Name “Plex” restriction, and unmodified official release files/checksums before vendoring.
+- **Icon assets and attribution requirements:** Solar Linear via `@icons-d2/svg@0.1.0`; exact 24-asset inventory; distinction between original Solar and icons-d2 modification; attribution including the `hourglass-linear.svg` exception; no icon package dependency.
+- **Syntax-readability protocol:** monochrome syntax default, six-language representative samples, and final Monaco token review after the readability gate (controlled semantic syntax hues inside Monaco only if needed, still ≥4.5:1).
+- **Layout deviations:** 8/4 desktop split, 28px status rail, flat workspace planes, settings dialog, mobile single-panel tabs, 320px reflow support.
+- **Mock/status language:** “Mock only,” “Mock job completed,” “No code was executed,” and status announcements.
+- **Draft privacy UX:** disclosures, status labels, clear-drafts confirmation, and all-tab behavior.
+- **No component library:** custom primitives; no shadcn/ui in M3.
+- **Responsive/real-browser acceptance requirements:** mandatory 320/360/768/1024/1440 validation and real-device IME/on-screen-keyboard evidence.
+- **Contrast regression requirement:** automated token-contrast test from actual token values as a required check.
 
-**Implementation status:** No implementation, dependency installation, backend/database change, or asset vendoring is authorized by this package.
+### Defined mandatory validation requirements (not evidence of completion)
+
+The approved baseline defines these mandatory validation requirements. Approval of a requirement is not evidence that its validation gate has been passed:
+
+- **Font verification and vendoring:** exact font release files, WOFF2 files, checksums, and OFL/Reserved Font Name notices must be verified and recorded before vendoring.
+- **Icon verification and vendoring:** exact 24 Solar SVG files, checksums, and final in-app/repository attribution wording must be verified and vendored, including the `hourglass-linear.svg` join exception.
+- **Automated contrast regression:** a token-contrast test must read actual token values and pass for both themes, including text, non-text, focus, status, disabled, selection, and provisional Monaco syntax pairs.
+- **Monaco readability:** the six-language Monaco monochrome syntax-readability gate must be completed and reviewed; final Monaco syntax tokens may be locked only after that review.
+- **Responsive and accessibility validation:** real-browser responsive, mobile-editing, IME, on-screen-keyboard, keyboard, and screen-reader accessibility evidence must be completed at the required viewports.
+
+### Validation gates actually completed
+
+- **None recorded.** No completion evidence for the mandatory validation gates above is recorded in the repository as of this documentation status. Font/icon verification and vendoring, automated contrast regression, the Monaco readability gate, and real-browser/accessibility validation remain incomplete and must not be described as passed until evidence is recorded.
+
+Open items to resolve before final asset/token lock (outstanding requirements, not M3.0 approval blockers): exact font release files and checksums; final per-asset attribution wording after vendoring; whether monochrome syntax passes or controlled Monaco hues are required; real-device mobile Monaco/IME usability (M3.3 risk); font fallback metrics for non-Latin source text.
+
+**Authorization boundary:** This package is the approved design/licensing baseline only. It does not by itself authorize M3.2 or later implementation, additional dependency installation, backend/database changes, or asset vendoring beyond the approved baseline. M3.1 was separately authorized at `f0419df` and completed at `66d1312`; M3.2 remains unauthorized.

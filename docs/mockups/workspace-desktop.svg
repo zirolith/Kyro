@@ -1,4 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img" aria-labelledby="title description">
+  <!-- HISTORICAL PHASE 0 REFERENCE: Superseded wherever it conflicts with docs/DESIGN_SYSTEM.md (approved at a539971) for visual design, tokens, typography, icons, copy, layout, accessibility, responsive behavior, and licensing. Do not use as implementation or visual-review authority. -->
+  <metadata id="status">Historical Phase 0 reference; superseded by docs/DESIGN_SYSTEM.md (approved at commit a539971) and docs/IMPLEMENTATION_PLAN.md. Retained for historical context only.</metadata>
   <title id="title">Kyro dark workspace mockup — desktop</title>
   <desc id="description">A dark compiler workspace with language selection and Run controls above a large code editor and an Output and Input panel.</desc>
   <defs>
